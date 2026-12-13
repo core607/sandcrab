@@ -8,7 +8,7 @@ Applications bind one authorized [workspace](2026-11-18-persistent-workspaces.md
 
 A read supplies a version of the frozen file, including for a partial read when the whole-file digest fits the transfer budget. An exact edit requires that version. The [native file operation](../../crates/sandcrab/docs/files.md) compares and replaces under one freeze, so another client or a guest command can invalidate an edit. A successful append after idle reopen reports a fresh shell. An unverifiable write receipt asks the caller to inspect the workspace before another submission.
 
-The session-scoped catalog remains useful to clients that manage sessions explicitly. A workspace-bound model can work without choosing service IDs. Keeping the base schemas independent of an agent framework lets applications register the same handlers with their own tool dispatcher. The separate [optional toolbox proposal](../proposed/2026-11-10-optional-toolbox-and-isolation-backends.md) addresses application-defined tools.
+The session-scoped catalog remains useful to clients that manage sessions explicitly. A workspace-bound model can work without choosing service IDs. Keeping the base schemas independent of an agent framework lets applications register the same handlers with their own tool dispatcher. The [optional Python toolbox](2026-12-14-optional-python-toolbox.md) supports caller-defined commands inside a guest.
 
 ## Verification
 

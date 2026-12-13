@@ -12,39 +12,14 @@ state, credentials or authorization into the sandbox service.
 
 ## Proposal
 
-This is an unimplemented design. The namespace service, current CLI and
-[opaque host-call contract](../../crates/sandcrab/host-calls.md) remain the supported
-interfaces. The [provider decision](../implemented/2026-11-02-sandcrab-lightweight-service.md)
-continues to govern the small-host default and consumer ownership.
-
-### Optional toolbox
-
-Offer an optional toolbox package whose in-sandbox entry point is `sb`. An
-application opts a workspace into that package; the base daemon does not acquire
-a runtime interpreter, extra resident service or mandatory tool catalog. A small
-dice example demonstrates discovery without making game semantics part of the
-daemon. The toolbox is the default entry point within opted-in workspaces.
-
-Users extend the package with function files beneath a tools directory. Directory
-components form command namespaces and function names form subcommands. Function
-signatures and docstrings supply bounded help, with `sb --help` showing namespaces
-and deeper help revealing individual commands. A model can start with one command
-execution tool and discover the rest progressively. Help generation must not
-import or execute untrusted tool code on the host; tool execution remains inside
-the sandbox. Package contents and manifests have immutable identities.
-
-The first supported function language, parameter-to-argument mapping and package
-layout remain design questions to settle before implementation. Multiple languages
-and plugin frameworks are not prerequisites for the first useful package.
+The [optional Python toolbox](../implemented/2026-12-14-optional-python-toolbox.md)
+owns guest command discovery, invocation and static snapshot selection. The
+[provider decision](../implemented/2026-11-02-sandcrab-lightweight-service.md)
+still governs the small-host default. The sections below propose caller-side
+effects, optional text invocation and a possible isolation backend. None of
+these three extensions is part of the toolbox.
 
 ### Caller-owned state and visibility
-
-A per-directory manifest declares `when` conditions over caller-owned state.
-The caller evaluates a bounded, declarative condition language outside the sandbox,
-validates manifests and selects the tool files for a new workspace. Unknown state,
-invalid conditions and failed validation refuse preparation. Conditions cannot
-execute arbitrary host expressions. Only selected files and corresponding help
-metadata enter that workspace; hidden tools are absent rather than undocumented.
 
 The visibility decision binds a state version, package digest, caller identity
 and execution. State reads and writes use host calls. The caller validates request
@@ -142,9 +117,8 @@ repreparing workspaces after revocation has a cost. Tool confidentiality cannot 
 recovered after disclosure, and pure local computations remain possible within
 the authority of an already admitted sandbox until it is terminated.
 
-The proposal authorizes no implementation. The package layout, first language,
-condition grammar, frame grammar and revocation timing need explicit acceptance
-before building the toolbox. A microVM prototype and backend interface require
+Each caller must select a frame grammar, state binding, effect and revocation
+contract before enabling the proposed extensions. A microVM prototype and backend interface require
 their own workload evidence and implementation decision.
 
 ## Verification
