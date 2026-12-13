@@ -1,0 +1,5 @@
+{
+  "when": {
+    "flag": "dice_enabled"
+  }
+}
