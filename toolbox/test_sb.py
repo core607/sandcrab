@@ -298,6 +298,14 @@ class TestSbArgumentsAndOutputBounds(SbSubprocessTestBase):
         self.assertEqual("--help", data["head"])
         self.assertEqual("--not-a-flag", data["target"])
 
+    def test_unknown_argument_diagnostics_are_bounded(self) -> None:
+        for prefix in ("--", ""):
+            with self.subTest(prefix=prefix):
+                _, error, status = sb.run([prefix + "界" * sb.MAX_ERROR_BYTES])
+                self.assertEqual(status, 2)
+                self.assertIn("truncated", error)
+                self.assertLessEqual(len(error.encode("utf-8")), sb.MAX_ERROR_BYTES)
+
     def test_cli_usage_errors(self) -> None:
         self.write_tool(
             "ops/math.py",

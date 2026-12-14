@@ -839,6 +839,14 @@ def _invoke_guest_command(
 
 
 def run(argv: list[str], *, tools_dir: Path | None = None) -> tuple[str, str, int]:
+    """Return bounded text for all outcomes, including top-level usage errors."""
+    out, err, code = _dispatch(argv, tools_dir=tools_dir)
+    return out, _truncate_utf8(
+        err, MAX_ERROR_BYTES, f"\n[error truncated to {MAX_ERROR_BYTES} bytes]\n"
+    ), code
+
+
+def _dispatch(argv: list[str], *, tools_dir: Path | None = None) -> tuple[str, str, int]:
     """Execute `sb` CLI arguments and return `(stdout, stderr, exit_code)`."""
     resolved_tools = (
         tools_dir if tools_dir is not None else Path(__file__).resolve().parent / "tools"
@@ -846,12 +854,7 @@ def run(argv: list[str], *, tools_dir: Path | None = None) -> tuple[str, str, in
     try:
         root = discover_commands(resolved_tools)
     except ToolboxError as exc:
-        err = _truncate_utf8(
-            f"error: {exc}\n",
-            MAX_ERROR_BYTES,
-            f"\n[error truncated to {MAX_ERROR_BYTES} bytes]\n",
-        )
-        return "", err, 2
+        return "", f"error: {exc}\n", 2
 
     if not argv:
         return "", "error: missing command; run 'sb --help'\n", 2
@@ -878,12 +881,7 @@ def run(argv: list[str], *, tools_dir: Path | None = None) -> tuple[str, str, in
                 call_args, call_kwargs = parse_command_args(cmd, rest)
                 return _invoke_guest_command(cmd, resolved_tools, call_args, call_kwargs)
             except (CliUsageError, GuestGuardError, ToolboxError) as exc:
-                err = _truncate_utf8(
-                    f"error: {exc}\n",
-                    MAX_ERROR_BYTES,
-                    f"\n[error truncated to {MAX_ERROR_BYTES} bytes]\n",
-                )
-                return "", err, 2
+                return "", f"error: {exc}\n", 2
         target = " ".join((*node.path, token))
         prefix = "sb" if not node.path else "sb " + " ".join(node.path)
         return "", f"error: unknown command '{target}'; run '{prefix} --help'\n", 2
