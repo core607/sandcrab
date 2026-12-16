@@ -8,6 +8,8 @@ An application needs to offer a changing set of local commands without teaching 
 
 ## Decision
 
+The [native manifest decision](2026-12-17-native-toolbox.md) supersedes source discovery for the shared guest CLI.
+
 An opt-in [source package](../../toolbox/README.md) supplies a Python standard-library guest entry point and a separate caller helper. Directory names supply command namespaces. Function signatures and docstrings supply the command interface. Both selection and discovery use static parsing. Only the guest invokes the selected function.
 
 The caller owns a stable source tree, a fresh private destination and a boolean state map. It validates conditions before copying selected bytes. Missing flags and invalid manifests fail preparation. A digest binds names and contents. The caller binds that digest to its authorization decision and controls the mount. A running guest may retain anything it has already seen.

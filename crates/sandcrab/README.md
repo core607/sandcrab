@@ -10,6 +10,7 @@ Each section below names one topic page, which owns that contract.
 | [Network egress](docs/network.md) | Profile network modes, exact-name allowlists and the egress proxy |
 | [CLI](docs/cli.md) | Client commands, transports, recovery IDs and quantity syntax |
 | [Templates](docs/templates.md) | Immutable imports, rootfs use, composable recipes and deletion layers |
+| [Guest commands](docs/sb.md) | Manifest-driven discovery, typed arguments and file digests |
 | [Host calls](host-calls.md) | Opaque requests from a command to its caller |
 | [Client connections and HTTP](docs/http.md) | Loopback TCP, authentication and the HTTP endpoints |
 | [Commands and results](docs/commands.md) | Admission queues, result retention and live command events |
