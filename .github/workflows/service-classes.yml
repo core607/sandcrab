@@ -32,10 +32,9 @@ jobs:
           PY
           docker build --target binary --tag "service-classes:$GITHUB_RUN_ID" .
           container=$(docker create "service-classes:$GITHUB_RUN_ID" true)
-          docker cp "$container:/source/target/x86_64-unknown-linux-musl/release/sandcrab" build/classes/sandcrab
-          docker cp "$container:/out/sb" build/classes/sb
+          docker cp "$container:/out/." build/classes/
           docker rm "$container"
-          chmod 755 build/classes/sb build/classes/bwrap build/classes/sandcrab
+          chmod 755 build/classes/{sandcrab,sandcrab-native,sandcrab-agent,sb,bwrap}
       - name: Prepare and verify the disposable native host
         run: |
           command -v mkfs.xfs || { sudo apt-get update && sudo apt-get install --yes --no-install-recommends xfsprogs; }

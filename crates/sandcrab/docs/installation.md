@@ -1,13 +1,21 @@
 # Custom installation
 
 Build with the [release target](../../../README.md#build-and-test). In `build/bin`,
-`sandcrab`, `sb` and `bwrap` are static executables. Install all three with mode 0755 in
+install the static executables `sandcrab`, `sandcrab-native`, `sandcrab-agent`,
+`sb` and `bwrap` with mode 0755 in
 the same root-owned directory with protected ancestors. Keep `bwrap-notices.txt`
 and `bwrap-source.tar.xz` alongside them with mode 0644. The
 [helper build](../../sandcrab-launch/bwrap/README.md) owns its version, source and
 reproduction instructions.
 
-Startup and every launch verify the helper beside the resolved executable,
+The optional service setting `backend = "native"` selects the bundled
+[Native plugin](../../sandcrab-native/README.md), the default and only supported
+backend. Other values fail configuration validation. Install and startup require
+a protected launcher with a matching protocol and a protected
+[Guest Agent](../../sandcrab-shell/README.md). The agent runs inside each shell's
+sandbox and must report the expected protocol before command dispatch.
+
+Startup and every launch verify bubblewrap beside the resolved executable,
 including its protected path and pinned SHA-256. A missing, modified or mismatched
 helper refuses execution. The host needs writable delegated cgroup v2,
 unprivileged user namespaces, Linux 5.11+ and `mount`/`umount`.

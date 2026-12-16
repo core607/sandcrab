@@ -13,7 +13,7 @@ flate2 = { version = "1.1", default-features = false, features = ["rust_backend"
 subtle = "2.6.1"
 sandcrab-core = { path = "../sandcrab-core" }
 sandcrab-launch = { path = "../sandcrab-launch" }
-sandcrab-shell = { path = "../sandcrab-shell" }
+sandcrab-native = { path = "../sandcrab-native" }
 rustix = { workspace = true, features = ["net", "process", "param", "mount"] }
 nix = { version = "0.32", default-features = false, features = ["socket"] }
 serde = { version = "1", features = ["derive"] }

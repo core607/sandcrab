@@ -35,6 +35,8 @@ jobs:
           name: density-binary-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             build/bin/sandcrab
+            build/bin/sandcrab-native
+            build/bin/sandcrab-agent
             build/bin/sb
             build/bin/bwrap
             build/bin/bwrap-notices.txt
@@ -69,7 +71,7 @@ jobs:
           sudo bash scripts/prepare-tools.sh /var/lib/sandcrab-density/tools
           sudo chown -R root:root /var/lib/sandcrab-density
           sudo chmod -R a+rX,go-w /var/lib/sandcrab-density
-          chmod +x build/bin/sandcrab build/bin/sb build/bin/bwrap
+          chmod +x build/bin/{sandcrab,sandcrab-native,sandcrab-agent,sb,bwrap}
       - name: Run a small native smoke before measurement
         env:
           STORAGE_MODE: ${{ inputs.storage || 'xfs' }}

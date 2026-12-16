@@ -143,7 +143,9 @@ class Recipe:
         self.command('install preparation and Python workload dependencies',
                      ['apt-get', 'install', '--yes', '--no-install-recommends', 'python3', 'procps'])
         self.command('install candidate executables',
-                     ['install', '-m', '755', self.binary, self.binary.with_name('sb'), self.binary.with_name('bwrap'), self.root])
+                     ['install', '-m', '755', self.binary,
+                      *(self.binary.with_name(name) for name in ('sandcrab-native', 'sandcrab-agent', 'sb', 'bwrap')),
+                      self.root])
         self.command('install bundled helper source and notices',
                      ['install', '-m', '644', self.binary.with_name('bwrap-notices.txt'),
                       self.binary.with_name('bwrap-source.tar.xz'), self.root])

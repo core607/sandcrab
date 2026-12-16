@@ -172,6 +172,14 @@ pub fn doctor(path: &Path) -> io::Result<i32> {
             .map(|p| p.display().to_string()),
         "Install sb next to sandcrab with mode 0755 in the protected release directory.",
     );
+    ok &= report(
+        "native backend",
+        std::env::current_exe()
+            .and_then(|p| p.canonicalize())
+            .and_then(|exe| crate::config::Backend::default().verify(&exe))
+            .map(|()| sandcrab_native::PROTOCOL.into()),
+        "Install the matching sandcrab-native and sandcrab-agent beside sandcrab.",
+    );
     let config = (|| {
         protected_directory(
             path.parent()

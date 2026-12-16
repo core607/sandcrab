@@ -73,6 +73,9 @@ class Probe:
         self.binary = self.root / 'sandcrab'
         shutil.copyfile(binary, self.binary)
         self.binary.chmod(0o755)
+        for program in ('sandcrab-native', 'sandcrab-agent'):
+            shutil.copyfile(binary.with_name(program), self.root / program)
+            (self.root / program).chmod(0o755)
         self.sb = self.root / 'sb'
         shutil.copyfile(binary.with_name('sb'), self.sb)
         self.sb.chmod(0o755)
@@ -121,6 +124,8 @@ network = "none"
         self.config.chmod(0o600)
         self.receipt = {'scope': 'Standalone binary, real systemd/bubblewrap/cgroup isolation; no model or Poketto application',
                         'binarySha256': hashlib.sha256(binary.read_bytes()).hexdigest(),
+                        'nativeSha256': hashlib.sha256((self.root / 'sandcrab-native').read_bytes()).hexdigest(),
+                        'agentSha256': hashlib.sha256((self.root / 'sandcrab-agent').read_bytes()).hexdigest(),
                         'sbSha256': hashlib.sha256(self.sb.read_bytes()).hexdigest(),
                         'sbBytes': self.sb.stat().st_size,
                         'bwrapSha256': hashlib.sha256(self.bwrap.read_bytes()).hexdigest(),
@@ -212,6 +217,45 @@ network = "none"
         self.report.parent.mkdir(parents=True, exist_ok=True)
         self.report.write_text(json.dumps(self.receipt, indent=2) + '\n')
 
+    def backend_integrity(self):
+        plugin = self.root / 'sandcrab-native'
+        agent = self.root / 'sandcrab-agent'
+        assert call(plugin, '--protocol').stdout == 'sandcrab-native launch-v1 shell-v1\n'
+        for path in [plugin, agent]:
+            try:
+                path.chmod(0o777)
+                checked = call(self.binary, 'check', '--config', self.config, check=False)
+                assert checked.returncode and 'root-owned and not writable' in checked.stderr, checked
+                if path == plugin:
+                    request = self.submit("print('unverified-backend-ran')")
+                    value = self.wait(request)
+                    assert value['state'] == 'failed' and value['result']['code'] == 'RUN_FAILED', value
+                    self.forget(request)
+                else:
+                    request = self.session_open(wait=False)
+                    assert self.session_wait(request)['state'] == 'failed'
+                    self.session_forget(request)
+                assert not (self.socket.parent / 'jobs' / request['id']).exists()
+                assert not [entry for entry in self.workloads_group.iterdir() if entry.is_dir()]
+            finally:
+                path.chmod(0o755)
+        backup = plugin.with_suffix('.original')
+        plugin.rename(backup)
+        try:
+            plugin.write_text('#!/bin/sh\necho "sandcrab-native launch-v2 shell-v1"\n')
+            plugin.chmod(0o755)
+            checked = call(self.binary, 'check', '--config', self.config, check=False)
+            assert checked.returncode and 'Incompatible Native backend protocol' in checked.stderr, checked
+        finally:
+            backup.replace(plugin)
+        session = self.session_open()
+        request, result = self.session_exec(session, 'sha256sum /sandcrab-driver')
+        assert result['state'] == 'succeeded' and result['result']['stdout'].split()[0] == self.receipt['agentSha256'], result
+        self.forget(request)
+        self.session_close(session)
+        self.session_forget(session)
+        self.done('native-protocol-protected-companions-driver-identity-and-cleanup')
+
     def helper_integrity(self):
         original = self.bwrap.read_bytes()
         for name, expected in (('writable', 'root-owned and not writable'),
@@ -277,6 +321,7 @@ print('offline')
         self.inventory_tests()
         self.helper_integrity()
         self.guest_commands()
+        self.backend_integrity()
         status, schema = http(self.socket, 'GET', '/v1/openapi')
         assert status == 200 and schema['openapi'] == '3.1.0'
         assert schema['paths']['/v1/runs']['post']['operationId'] == 'createRun'
@@ -299,6 +344,7 @@ print('offline')
         for change, expected in [({'profile': 'missing'}, 'PROFILE_NOT_FOUND'),
                                  ({'timeoutMillis': 10001}, 'PROFILE_LIMIT'),
                                  ({'uid': 0}, 'INVALID_REQUEST'),
+                                 ({'backend': 'native'}, 'INVALID_REQUEST'),
                                  ({'mounts': ['/']}, 'INVALID_REQUEST')]:
             rejected = {**request, 'id': str(uuid.uuid4()), **change}
             assert http(self.socket, 'POST', '/v1/runs', rejected)[1]['error']['code'] == expected
@@ -560,7 +606,7 @@ print('offline')
                                  ({'profile': 'python'}, 'INVALID_REQUEST')]:
             invalid = {'id': str(uuid.uuid4()), 'serverId': self.info['serverId'], 'command': 'true', **change}
             assert http(self.socket, 'POST', route + '/commands', invalid)[1]['error']['code'] == expected
-        for field in ['uid', 'mounts', 'accountId', 'workspaceId']:
+        for field in ['uid', 'mounts', 'accountId', 'workspaceId', 'backend']:
             assert http(self.socket, 'POST', '/v1/sessions', {**session, 'id': str(uuid.uuid4()), field: 0})[1]['error']['code'] == 'INVALID_REQUEST'
         # Disable timestamp-based bytecode caching for same-second, same-length repairs.
         request, result = self.session_exec(session, "mkdir project; cd project; export CHECK=retained; "
@@ -864,6 +910,7 @@ os.execv('/usr/bin/umount', ['umount', *sys.argv[1:]])
         assert not list((self.socket.parent / 'jobs').iterdir())
         assert not [path for path in self.workloads_group.iterdir() if path.is_dir()]
         assert hashlib.sha256(self.binary.read_bytes()).hexdigest() == self.receipt['binarySha256']
+        assert hashlib.sha256((self.root / 'sandcrab-native').read_bytes()).hexdigest() == self.receipt['nativeSha256']
         faults.close()
         self.forget(request)
         self.receipt['failedExec'] = {'observed': observed, 'result': result, 'launcherReaped': True}

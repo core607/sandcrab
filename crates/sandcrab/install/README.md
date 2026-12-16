@@ -1,6 +1,7 @@
 # Installing Sandcrab
 
-[Quickstart](../../../README.md#quickstart) installs `sandcrab`, [guest `sb`](../docs/sb.md), `bwrap`, notices and
+[Quickstart](../../../README.md#quickstart) installs `sandcrab`, `sandcrab-native`,
+`sandcrab-agent`, [guest `sb`](../docs/sb.md), `bwrap`, notices and
 source into `/var/lib/sandcrab-release`. Keep that directory installed because systemd
 uses its executable. When `/usr/local/bin` is a root-owned directory not writable by
 other accounts, `sandcrab install` also links `/usr/local/bin/sandcrab` to the

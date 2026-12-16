@@ -27,9 +27,51 @@ pub struct Tcp {
     pub token: Option<crate::auth::Token>,
 }
 
+#[derive(Clone, Copy, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Backend {
+    #[default]
+    Native,
+}
+
+impl Backend {
+    fn plugin(self, daemon: &Path) -> io::Result<String> {
+        let path = match self {
+            Self::Native => daemon.with_file_name(sandcrab_native::PLUGIN),
+        };
+        sandcrab_launch::trusted_executable(&path).map_err(io::Error::other)?;
+        path.into_os_string()
+            .into_string()
+            .map_err(|_| invalid("Invalid backend path"))
+    }
+
+    pub fn verify(self, daemon: &Path) -> io::Result<()> {
+        let plugin = self.plugin(daemon)?;
+        let result = sandcrab_core::unit::checked(
+            &[plugin, "--protocol".into()],
+            std::time::Duration::from_secs(5),
+        )?;
+        if result.stdout != format!("{}\n", sandcrab_native::PROTOCOL).as_bytes() {
+            return Err(invalid("Incompatible Native backend protocol"));
+        }
+        sandcrab_launch::guest_program(daemon, sandcrab_native::AGENT).map_err(io::Error::other)?;
+        Ok(())
+    }
+
+    pub fn launch(self, daemon: &Path, record: &Path) -> io::Result<Vec<String>> {
+        Ok(vec![
+            self.plugin(daemon)?,
+            sandcrab_native::LAUNCH.into(),
+            record.to_string_lossy().into(),
+        ])
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Service {
+    #[serde(default)]
+    pub backend: Backend,
     #[serde(default)]
     pub opensandbox: bool,
     pub runtime_root: PathBuf,
@@ -229,6 +271,7 @@ impl Config {
         }
         let binary = std::env::current_exe()?.canonicalize()?;
         sandcrab_launch::guest_program(&binary, "sb").map_err(io::Error::other)?;
+        config.service.backend.verify(&binary)?;
         sandcrab_launch::verify_bundled_bwrap(&binary).map_err(io::Error::other)?;
         for profile in config.profiles.values_mut() {
             (profile.uid, profile.gid) = execution_account(
@@ -457,6 +500,18 @@ impl Config {
 mod tests {
     use super::*;
     const EXAMPLE: &str = include_str!("../config.example.toml");
+
+    #[test]
+    fn only_the_bundled_native_backend_can_be_selected() {
+        assert!(matches!(
+            Config::parse(EXAMPLE).unwrap().service.backend,
+            Backend::Native
+        ));
+        for name in ["native", "kvm", "/bin/sh", "Native", ""] {
+            let text = EXAMPLE.replace("[service]", &format!("[service]\nbackend = {name:?}"));
+            assert_eq!(Config::parse(&text).is_ok(), name == "native");
+        }
+    }
     #[test]
     fn example_has_no_consumer_identity_or_signing_key() {
         let config = Config::parse(EXAMPLE).unwrap();

@@ -2,9 +2,11 @@
 
 Sandcrab runs trusted or semi-trusted programs on a shared Linux host. It limits
 which files, processes, network destinations and resources a program can reach.
-The host operator, kernel, root daemon, bundled bubblewrap and installed profiles
-are trusted. A program, its input, its dependencies and the contents of a template
-are guest code or data. A compromised kernel or host administrator can observe or
+The host operator, kernel, root daemon, [Native launcher](crates/sandcrab-native/README.md),
+bundled bubblewrap and installed profiles are trusted. The [Guest Agent](crates/sandcrab-shell/README.md)
+executes inside the workload boundary. Treat its reports as guest output.
+A program, its input, its dependencies and the contents of a template are guest
+code or data. A compromised kernel or host administrator can observe or
 change any sandbox. Hostile multi-tenant isolation, hardware side channels and
 protection from kernel vulnerabilities are outside this boundary.
 

@@ -81,26 +81,3 @@ pub fn prepare(root: &Path, profile: &Profile) -> io::Result<()> {
     }
     Ok(())
 }
-
-/// Keep the common isolation and seccomp arguments. The template supplies the
-/// filesystem; only the empty-root read-only remount is replaced.
-pub fn mount(arguments: &mut Vec<String>, root: &Path) -> io::Result<()> {
-    sandcrab_core::fs::protected_directory(root)?;
-    let boundary = arguments
-        .iter()
-        .position(|arg| arg == "--remount-ro")
-        .ok_or_else(|| invalid("Missing rootfs remount boundary"))?;
-    if arguments.get(boundary + 1).map(String::as_str) != Some("/") {
-        return Err(invalid("Invalid rootfs remount boundary"));
-    }
-    arguments.drain(boundary..boundary + 2);
-    let devices = arguments
-        .iter()
-        .position(|arg| arg == "--dev")
-        .ok_or_else(|| invalid("Missing rootfs device boundary"))?;
-    arguments.splice(
-        devices..devices,
-        ["--bind".into(), root.to_string_lossy().into(), "/".into()],
-    );
-    Ok(())
-}

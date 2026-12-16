@@ -1,4 +1,5 @@
 [service]
+# backend = "native"
 # Optional SDK protocol adapter; requires the authenticated [tcp] listener below.
 opensandbox = false
 runtime_root = "/var/lib/sandcrab-demo/runtime"

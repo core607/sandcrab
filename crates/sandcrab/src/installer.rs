@@ -295,6 +295,7 @@ pub fn install(dry_run: bool, container: bool, upgrade: bool) -> io::Result<()> 
     }
     sandcrab_launch::trusted_executable(&exe).map_err(io::Error::other)?;
     sandcrab_launch::guest_program(&exe, "sb").map_err(io::Error::other)?;
+    crate::config::Backend::default().verify(&exe)?;
     sandcrab_launch::verify_bundled_bwrap(&exe).map_err(io::Error::other)?;
     for name in ["/usr/bin/python3", "/bin/bash", "/usr/sbin/nologin"] {
         if !Path::new(name).is_file() {

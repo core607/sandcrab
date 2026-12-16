@@ -48,6 +48,15 @@ before cleanup. Unknown ownership refuses startup and preserves data; uncertain
 cleanup retains admission. Missing kernel support refuses execution rather than
 selecting an unrestricted subprocess.
 
+The [Native backend](../../crates/sandcrab-native/README.md) reuses the
+single-use launcher process. A fixed, versioned executable keeps privileged
+namespace setup separately testable without a resident controller, dynamic
+loading or a configurable root command. The daemon retains clone-time placement,
+limits and cleanup across exec. Packaging two additional executables costs
+release bytes and requires matched installation. A common lifecycle for
+[different isolation technologies](../proposed/2026-11-10-optional-toolbox-and-isolation-backends.md)
+still needs a second workload and evidence for its ownership and recovery rules.
+
 The [guest command driver](../../crates/sandcrab-shell/README.md) uses a
 versioned pipe protocol so a supervisor can reject an incompatible peer before
 dispatch. Keeping Bash state and stream attribution in a separately testable
