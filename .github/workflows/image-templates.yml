@@ -1,0 +1,46 @@
+name: Operator image templates
+
+on:
+  pull_request:
+    paths: ['sdk/go/cmd/sandcrab-image/**', 'evals/images/**', '.github/workflows/image-templates.yml']
+  push:
+    branches: [main]
+    paths: ['sdk/go/cmd/sandcrab-image/**', 'evals/images/**', '.github/workflows/image-templates.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  image-templates:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Prepare local, registry and Dockerfile roots without running images
+        run: |
+          go -C sdk/go build -o "$RUNNER_TEMP/sandcrab-image" ./cmd/sandcrab-image
+          cd "$RUNNER_TEMP"
+          mkdir -p context/root
+          for program in /bin/bash /bin/mv /bin/cat /usr/bin/env; do
+            cp --parents -L "$program" context/root
+            ldd "$program" | grep -oE '/[^ ()]+' | xargs -r cp --parents -L -t context/root
+          done
+          printf '%s\n' 'FROM scratch' 'COPY root/ /' 'ENV INHERITED=unsafe' 'ENTRYPOINT ["/bin/false"]' > context/Dockerfile
+          docker build -t sandbox-fixture:local context
+          ./sandcrab-image --output local.tar docker sandbox-fixture:local
+          ./sandcrab-image --output build.tar build context
+          ./sandcrab-image --output registry.tar pull debian:12-slim@sha256:99c0b25c46d0214d5a2091092e7908907dcaecd6a962cde0ac700acee222b6f3
+          test -s registry.tar
+          test -z "$(docker ps -aq --filter ancestor=sandbox-fixture:local)"
+      - name: Exercise native template publication, reuse and isolation
+        run: |
+          docker build --target release --output type=local,dest=build/bin .
+          command -v mkfs.xfs || { sudo apt-get update && sudo apt-get install --yes --no-install-recommends xfsprogs; }
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo bash scripts/prepare-tools.sh /var/lib/sandcrab-image-tools
+          printf '+cpu +memory +pids' | sudo tee /sys/fs/cgroup/cgroup.subtree_control >/dev/null
+          sudo python3 evals/images/consumer.py build/bin/sandcrab /var/lib/sandcrab-image-tools "$RUNNER_TEMP"
