@@ -30,6 +30,8 @@ Claude pointer and generated stubs. Remote availability is verified when a link
 is introduced or moved; network availability does not gate every prose edit.
 Frozen archived text is excluded from current-link validation.
 
+Provider issues and the [decision form](../../.github/ISSUE_TEMPLATE/decision.md) keep authority changes reviewable even when a consumer has a parallel delivery. The [size check](../../scripts/check_pr_size.py) compares the complete branch with its merge base. A history of small commits alone cannot bound the final review. The [PR form](../../.github/pull_request_template.md) links each asserted outcome to replayable observations and records remaining risk.
+
 ## Alternatives
 
 Copying the consumer's Gradle governance, path lanes, bilingual rules, word budgets
