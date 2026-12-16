@@ -354,7 +354,7 @@ impl ShellLoop {
     }
 
     fn run(&mut self) -> io::Result<()> {
-        emit(json!({"kind": "ready"}))?;
+        emit(json!({"kind": "ready", "protocol": "shell-v1"}))?;
         loop {
             for event in self.events()? {
                 let mut data = [0_u8; CHUNK];

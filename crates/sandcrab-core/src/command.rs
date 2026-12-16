@@ -279,7 +279,10 @@ impl<P: Process> Channel<P> {
                 {
                     match event {
                         Event::Diagnostic(bytes) => captured.observe(1, &bytes, &mut on_output)?,
-                        Event::Frame(value) if value == json!({"kind":"ready"}) => {
+                        Event::Frame(value)
+                            if !self.ready
+                                && value == json!({"kind":"ready","protocol":"shell-v1"}) =>
+                        {
                             self.ready = true;
                             command_started = Some(Instant::now());
                         }
@@ -446,9 +449,30 @@ mod tests {
         Channel::new(child).unwrap()
     }
     #[test]
+    fn mismatched_ready_fails_before_dispatch() {
+        for greeting in [
+            r#"{"kind":"ready"}"#,
+            r#"{"kind":"ready","protocol":"shell-v2"}"#,
+            r#"{"kind":"ready","protocol":"shell-v1","other":1}"#,
+        ] {
+            let mut channel = helper(&format!(r#"printf '%s\n' '{greeting}'; read -r ignored"#));
+            let result = execute(
+                &mut channel,
+                EXEC,
+                "true",
+                Duration::from_secs(1),
+                &AtomicBool::new(false),
+                || panic!("incompatible agent accepted"),
+            );
+            assert_eq!(result.reason, Some(EndReason::SandboxFailed));
+            assert!(!channel.ready());
+        }
+    }
+
+    #[test]
     fn completion_captures_output_and_exit_status() {
         let mut channel = helper(
-            r#"printf '%s\n' '{"kind":"ready"}'; read -r request; printf '%s\n' '{"kind":"output","executionId":"11111111-1111-1111-1111-111111111111","stream":"stdout","data":"aGVsbG8="}' '{"kind":"complete","executionId":"11111111-1111-1111-1111-111111111111","exitCode":17,"shellExited":false}'; read -r ignored"#,
+            r#"printf '%s\n' '{"kind":"ready","protocol":"shell-v1"}'; read -r request; printf '%s\n' '{"kind":"output","executionId":"11111111-1111-1111-1111-111111111111","stream":"stdout","data":"aGVsbG8="}' '{"kind":"complete","executionId":"11111111-1111-1111-1111-111111111111","exitCode":17,"shellExited":false}'; read -r ignored"#,
         );
         let result = execute(
             &mut channel,
@@ -470,7 +494,7 @@ mod tests {
     #[test]
     fn a_smaller_request_limit_bounds_both_streams() {
         let mut channel = helper(
-            r#"printf '%s\n' '{"kind":"ready"}'; read -r request; printf '%s\n' '{"kind":"output","executionId":"11111111-1111-1111-1111-111111111111","stream":"stdout","data":"YWJj"}' '{"kind":"output","executionId":"11111111-1111-1111-1111-111111111111","stream":"stderr","data":"ZGVm"}'; read -r ignored"#,
+            r#"printf '%s\n' '{"kind":"ready","protocol":"shell-v1"}'; read -r request; printf '%s\n' '{"kind":"output","executionId":"11111111-1111-1111-1111-111111111111","stream":"stdout","data":"YWJj"}' '{"kind":"output","executionId":"11111111-1111-1111-1111-111111111111","stream":"stderr","data":"ZGVm"}'; read -r ignored"#,
         );
         let mut observed = [Vec::new(), Vec::new()];
         let result = channel.execute(
@@ -494,7 +518,7 @@ mod tests {
     fn output_observer_can_cancel_before_completion() {
         // The helper never completes: observing its first byte must interrupt the wait.
         let mut channel = helper(
-            r#"printf '%s\n' '{"kind":"ready"}'; read -r request; printf '%s\n' '{"kind":"output","executionId":"11111111-1111-1111-1111-111111111111","stream":"stdout","data":"eA=="}'; read -r ignored"#,
+            r#"printf '%s\n' '{"kind":"ready","protocol":"shell-v1"}'; read -r request; printf '%s\n' '{"kind":"output","executionId":"11111111-1111-1111-1111-111111111111","stream":"stdout","data":"eA=="}'; read -r ignored"#,
         );
         let cancelled = AtomicBool::new(false);
         let result = channel.execute(
@@ -518,7 +542,7 @@ mod tests {
     #[test]
     fn a_foreign_execution_frame_fails_closed() {
         let mut channel = helper(
-            r#"printf '%s\n' '{"kind":"ready"}'; read -r request; printf '%s\n' '{"kind":"complete","executionId":"wrong","exitCode":0,"shellExited":false}'; read -r ignored"#,
+            r#"printf '%s\n' '{"kind":"ready","protocol":"shell-v1"}'; read -r request; printf '%s\n' '{"kind":"complete","executionId":"wrong","exitCode":0,"shellExited":false}'; read -r ignored"#,
         );
         let result = execute(
             &mut channel,
@@ -532,8 +556,9 @@ mod tests {
     }
     #[test]
     fn a_closed_shell_input_does_not_wait_for_the_command_timeout() {
-        let mut channel =
-            helper(r#"printf '%s\n' '{"kind":"ready"}'; sleep 0.05; exec 0<&-; sleep 2"#);
+        let mut channel = helper(
+            r#"printf '%s\n' '{"kind":"ready","protocol":"shell-v1"}'; sleep 0.05; exec 0<&-; sleep 2"#,
+        );
         // Escaping keeps the command within 64 KiB while its frame fills the Linux pipe.
         let command = "\n".repeat(65536);
         let started = Instant::now();
@@ -551,8 +576,9 @@ mod tests {
     #[test]
     fn cancellation_and_timeout_interrupt_a_wait() {
         for cancel in [false, true] {
-            let mut channel =
-                helper(r#"printf '%s\n' '{"kind":"ready"}'; read -r request; read -r ignored"#);
+            let mut channel = helper(
+                r#"printf '%s\n' '{"kind":"ready","protocol":"shell-v1"}'; read -r request; read -r ignored"#,
+            );
             let flag = Arc::new(AtomicBool::new(false));
             let signaller = flag.clone();
             let update = thread::spawn(move || {

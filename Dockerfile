@@ -10,7 +10,8 @@ COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY crates ./crates
 
 FROM source AS check
-RUN rustup component add rustfmt clippy \
+RUN apk add --no-cache bash \
+    && rustup component add rustfmt clippy \
     && host_arch="$(uname -m)" \
     && if [ "$host_arch" = x86_64 ]; then export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld; else export CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld; fi \
     && cargo fmt --all --check \
