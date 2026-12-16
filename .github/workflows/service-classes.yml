@@ -33,8 +33,9 @@ jobs:
           docker build --target binary --tag "service-classes:$GITHUB_RUN_ID" .
           container=$(docker create "service-classes:$GITHUB_RUN_ID" true)
           docker cp "$container:/source/target/x86_64-unknown-linux-musl/release/sandcrab" build/classes/sandcrab
+          docker cp "$container:/out/sb" build/classes/sb
           docker rm "$container"
-          chmod 755 build/classes/bwrap build/classes/sandcrab
+          chmod 755 build/classes/sb build/classes/bwrap build/classes/sandcrab
       - name: Prepare and verify the disposable native host
         run: |
           command -v mkfs.xfs || { sudo apt-get update && sudo apt-get install --yes --no-install-recommends xfsprogs; }

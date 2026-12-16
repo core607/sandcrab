@@ -80,6 +80,10 @@ def dependency_inventory(binary, tools):
     for group, programs in groups.items():
         observed[group] = [{'program': name, 'purpose': purpose, 'present': shutil.which(name) is not None}
                            for name, purpose in programs.items()]
+    sb = binary.with_name('sb')
+    observed['core'].append({'program': 'bundled sb',
+                             'purpose': 'guest command discovery and invocation',
+                             'present': sb.is_file(), **binary_footprint(sb)})
     helper = binary.with_name('bwrap')
     observed['core'].append({'program': 'bundled bwrap',
                              'purpose': 'namespace, mount isolation and compiled seccomp filter',

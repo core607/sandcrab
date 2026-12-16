@@ -608,7 +608,8 @@ for child in children: child.wait()
 from pathlib import Path
 assert not Path('/sandcrab-calls').exists()
 assert not Path('/sandcrab/sandcrab').exists()
-assert not os.environ['PATH'].startswith('/sandcrab:')
+assert os.environ['PATH'].startswith('/sandcrab:')
+assert os.access('/sandcrab/sb', os.X_OK)
 print('disabled')
 ''')
         assert self.wait(run)['result']['stdout'] == 'disabled\n'
@@ -622,7 +623,7 @@ print('disabled')
         assert http(self.socket, 'POST', '/v1/runs', request)[1]['error']['code'] == 'INVALID_REQUEST'
         self.config.write_text(enabled)
         self.restart()
-        self.done('host-calls-default-off-without-guest-mounts-and-callers-cannot-enable-them')
+        self.done('host-calls-default-off-without-call-helper-or-mailbox-and-callers-cannot-enable-them')
 
     def retained_cli(self):
         session = self.session_open()
@@ -693,7 +694,7 @@ print('disabled')
             bad.write_text(self.config.read_text().replace('"/usr"', json.dumps(path)))
             bad.chmod(0o600)
             result = call(str(self.binary), 'check', '--config', str(bad), check=False)
-            assert result.returncode != 0 and 'Host-call profiles cannot mount' in result.stderr
+            assert result.returncode != 0 and 'Profiles cannot mount' in result.stderr
         self.done('host-call-capability-is-discoverable-and-reserved-mounts-are-refused')
 
     def permissions(self):

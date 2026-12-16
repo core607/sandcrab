@@ -73,6 +73,9 @@ class Probe:
         self.binary = self.root / 'sandcrab'
         shutil.copyfile(binary, self.binary)
         self.binary.chmod(0o755)
+        self.sb = self.root / 'sb'
+        shutil.copyfile(binary.with_name('sb'), self.sb)
+        self.sb.chmod(0o755)
         self.bwrap = self.root / 'bwrap'
         shutil.copyfile(binary.with_name('bwrap'), self.bwrap)
         self.bwrap.chmod(0o755)
@@ -118,6 +121,8 @@ network = "none"
         self.config.chmod(0o600)
         self.receipt = {'scope': 'Standalone binary, real systemd/bubblewrap/cgroup isolation; no model or Poketto application',
                         'binarySha256': hashlib.sha256(binary.read_bytes()).hexdigest(),
+                        'sbSha256': hashlib.sha256(self.sb.read_bytes()).hexdigest(),
+                        'sbBytes': self.sb.stat().st_size,
                         'bwrapSha256': hashlib.sha256(self.bwrap.read_bytes()).hexdigest(),
                         'bwrapBytes': self.bwrap.stat().st_size,
                         'probeSha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
@@ -233,11 +238,45 @@ network = "none"
                 self.bwrap.chmod(0o755)
             self.done('bundled-helper-' + name + '-refused-at-startup-and-launch')
 
+    def guest_commands(self):
+        original = self.sb.stat().st_mode
+        self.sb.chmod(0o777)
+        try:
+            checked = call(str(self.binary), 'check', '--config', str(self.config), check=False)
+            assert checked.returncode != 0 and 'root-owned and not writable' in checked.stderr
+            request = self.submit("print('untrusted-program-ran')")
+            result = self.wait(request)
+            assert result['result']['exitCode'] != 0 and result['result']['stdout'] == '', result
+            assert 'root-owned and not writable' in result['result']['stderr'], result
+            self.forget(request)
+        finally:
+            self.sb.chmod(original)
+        request = self.submit('''import json,os,shutil,subprocess
+from pathlib import Path
+assert shutil.which('sb') == '/sandcrab/sb'
+assert not os.access('/sandcrab/sb', os.W_OK)
+assert not Path('/sandcrab/sandcrab').exists()
+Path('.sb').mkdir()
+Path('.sb/commands.json').write_text(json.dumps({'version':1,'commands':[
+    {'name':'games','args':[{'name':'limit','kind':'int','default':10}],'exec':['cat']},
+    {'name':'save','host':True}
+]}))
+assert json.loads(subprocess.check_output(['sb','games','--limit','5'])) == {'limit':5}
+refused = subprocess.run(['sb','save'], capture_output=True)
+assert refused.returncode == 2 and b'/sandcrab/sandcrab' in refused.stderr
+print('offline')
+''')
+        result = self.wait(request)
+        assert result['state'] == 'succeeded' and result['result']['stdout'] == 'offline\n', result
+        self.forget(request)
+        self.done('trusted-read-only-sb-runs-local-commands-with-host-calls-disabled')
+
     def tests(self):
         assert self.info['capabilities'] == ['runs', 'sessions', 'files', 'uploads', 'events', 'calls', 'templates']
         self.transport()
         self.inventory_tests()
         self.helper_integrity()
+        self.guest_commands()
         status, schema = http(self.socket, 'GET', '/v1/openapi')
         assert status == 200 and schema['openapi'] == '3.1.0'
         assert schema['paths']['/v1/runs']['post']['operationId'] == 'createRun'

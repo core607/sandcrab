@@ -145,8 +145,8 @@ def validate(args, suites):
         raise RuntimeError('Conformance fixtures require a disposable root Linux host')
     args.binary = args.binary.resolve(strict=True)
     args.tools = args.tools.resolve(strict=True)
-    if not args.binary.is_file() or not args.binary.with_name('bwrap').is_file() or not args.tools.is_dir():
-        raise RuntimeError('Provide the built binary with its bundled bwrap and prepared workload tools')
+    if not all(path.is_file() for path in (args.binary, args.binary.with_name('sb'), args.binary.with_name('bwrap'))) or not args.tools.is_dir():
+        raise RuntimeError('Provide the built binary with its bundled sb, bwrap and prepared workload tools')
     for name, filename in [('native', 'sandcrab-build-test.sh'), ('host-calls', 'sandcrab-host-calls.py')]:
         if name in suites and not (args.examples / filename).is_file():
             raise RuntimeError('Missing conformance example: ' + str(args.examples / filename))

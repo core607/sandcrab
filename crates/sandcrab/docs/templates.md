@@ -82,8 +82,10 @@ Rootfs sessions share the parent's full filesystem view across contexts. Writes
 to image directories and `/workspace` use the same overlay. Sandcrab protects
 `/` and runtime mount anchors with root ownership; `/workspace` is writable by
 the execution identity, and its name cannot be replaced. `/tmp`, `/dev`, `/proc`
-and `/sandcrab-driver` are supplied by the runtime. Host-call profiles also
-reserve `/sandcrab` and `/sandcrab-calls`. Symlinks or incompatible node types at
+and `/sandcrab-driver` are supplied by the runtime. The runtime reserves
+`/sandcrab` for [guest commands](sb.md) and the optional host-call helper.
+Only the `sb` and `sandcrab` file anchors may appear there. Host-call profiles also
+reserve `/sandcrab-calls`. Symlinks or incompatible node types at
 these targets refuse session setup with `ROOTFS_UNAVAILABLE`. Reserved file
 targets must be absent or empty regular files with one link; populated files
 are refused before ownership changes can copy them into the writable layer. Transfer staging

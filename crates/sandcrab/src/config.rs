@@ -180,7 +180,7 @@ fn file_transfers() -> usize {
 fn transfer_bytes() -> u64 {
     32 * 1024 * 1024
 }
-fn host_call_mount(path: &Path) -> bool {
+fn runtime_mount(path: &Path) -> bool {
     [
         "/sandcrab",
         "/sandcrab-driver",
@@ -227,8 +227,9 @@ impl Config {
         if let Some(tcp) = &mut config.tcp {
             tcp.token = Some(crate::auth::read_token(&tcp.token_file, 0)?);
         }
-        sandcrab_launch::verify_bundled_bwrap(&std::env::current_exe()?.canonicalize()?)
-            .map_err(io::Error::other)?;
+        let binary = std::env::current_exe()?.canonicalize()?;
+        sandcrab_launch::guest_program(&binary, "sb").map_err(io::Error::other)?;
+        sandcrab_launch::verify_bundled_bwrap(&binary).map_err(io::Error::other)?;
         for profile in config.profiles.values_mut() {
             (profile.uid, profile.gid) = execution_account(
                 &profile.exec_user,
@@ -238,10 +239,8 @@ impl Config {
             protected_directory(&profile.tools)?;
             for path in &profile.read_only {
                 let resolved = path.canonicalize()?;
-                if profile.host_calls && host_call_mount(&resolved) {
-                    return Err(invalid(
-                        "Read mount resolves into a reserved host-call path",
-                    ));
+                if runtime_mount(&resolved) {
+                    return Err(invalid("Read mount resolves into a reserved runtime path"));
                 }
                 if resolved.starts_with(&config.service.runtime_root)
                     || config.service.runtime_root.starts_with(&resolved)
@@ -408,12 +407,11 @@ impl Config {
                 )));
             }
             profile.network.validate()?;
-            if profile.host_calls
-                && (host_call_mount(&profile.tools)
-                    || profile.read_only.iter().any(|path| host_call_mount(path)))
+            if runtime_mount(&profile.tools)
+                || profile.read_only.iter().any(|path| runtime_mount(path))
             {
                 return Err(invalid(
-                    "Host-call profiles cannot mount /sandcrab, /sandcrab-driver or /sandcrab-calls",
+                    "Profiles cannot mount /sandcrab, /sandcrab-driver or /sandcrab-calls",
                 ));
             }
             if profile.read_only.is_empty()
@@ -558,6 +556,7 @@ mod tests {
             EXAMPLE.replace("max_event_streams = 16", "max_event_streams = 0"),
             EXAMPLE.replace("\"/usr\"", "\"/var/lib\""),
             EXAMPLE.replace("\"/usr\"", "\"/tmp/data\""),
+            EXAMPLE.replace("\"/usr\"", "\"/sandcrab/sb\""),
             EXAMPLE.replace("\"/usr\"", "\"/usr/../etc\""),
             EXAMPLE.replace("network = \"none\"", "network = \"none\"\nuid = 0"),
         ] {

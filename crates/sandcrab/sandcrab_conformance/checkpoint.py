@@ -115,6 +115,7 @@ cd working
         assert 'opt/base' not in archive.getnames()
         assert archive.getmember('bin/bash').isfile()
         assert archive.getmember('sandcrab-driver').size == 0
+        assert archive.getmember('sandcrab/sb').size == 0
         assert not any(name.startswith(('proc/', 'dev/', 'tmp/')) for name in archive.getnames())
         assert probe.secret.name not in archive.getnames()
     assert receipt['template']['rootfs'] is True

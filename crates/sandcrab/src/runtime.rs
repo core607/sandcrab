@@ -1041,8 +1041,9 @@ pub fn launch(path: &Path) -> io::Result<()> {
         record.gid,
         record.parent_pid,
     )?;
-    let bwrap = sandcrab_launch::verify_bundled_bwrap(&std::env::current_exe()?)
-        .map_err(io::Error::other)?;
+    let binary = std::env::current_exe()?.canonicalize()?;
+    let sb = sandcrab_launch::guest_program(&binary, "sb").map_err(io::Error::other)?;
+    let bwrap = sandcrab_launch::verify_bundled_bwrap(&binary).map_err(io::Error::other)?;
     let seccomp = sandcrab_launch::Seccomp::new().map_err(io::Error::other)?;
     let policy: Value = sandcrab_core::parse(&launch_file(&record.settings)?)
         .map_err(|_| invalid("Invalid policy JSON"))?;
@@ -1081,9 +1082,10 @@ pub fn launch(path: &Path) -> io::Result<()> {
             }
         })
         .ok_or_else(|| invalid("Missing sandbox root protection"))?;
-    if record.shell {
-        let binary = std::env::current_exe()?.canonicalize()?;
+    if record.shell || record.host_calls {
         sandcrab_launch::trusted_executable(&binary).map_err(io::Error::other)?;
+    }
+    if record.shell {
         args.splice(
             separator..separator,
             [
@@ -1094,13 +1096,9 @@ pub fn launch(path: &Path) -> io::Result<()> {
         );
     }
     if record.host_calls {
-        let binary = std::env::current_exe()?.canonicalize()?;
-        sandcrab_launch::trusted_executable(&binary).map_err(io::Error::other)?;
         args.splice(
             separator..separator,
             [
-                "--dir".into(),
-                "/sandcrab".into(),
                 "--ro-bind".into(),
                 binary.to_string_lossy().into(),
                 "/sandcrab/sandcrab".into(),
@@ -1111,6 +1109,13 @@ pub fn launch(path: &Path) -> io::Result<()> {
         );
     }
     let mut mounts = vec![
+        "--dir".into(),
+        "/sandcrab".into(),
+        "--ro-bind".into(),
+        sb.to_str()
+            .ok_or_else(|| invalid("Invalid sb path"))?
+            .into(),
+        "/sandcrab/sb".into(),
         "--bind".into(),
         record.root.join("tmp").to_string_lossy().into(),
         "/tmp".into(),
@@ -1132,14 +1137,7 @@ pub fn launch(path: &Path) -> io::Result<()> {
     let mut environment = vec![
         ("HOME".into(), "/workspace".into()),
         ("TMPDIR".into(), "/tmp".into()),
-        (
-            "PATH".into(),
-            format!(
-                "{}{}",
-                if record.host_calls { "/sandcrab:" } else { "" },
-                path
-            ),
-        ),
+        ("PATH".into(), format!("/sandcrab:{path}")),
         ("SANDBOX_RUNTIME".into(), "1".into()),
     ];
     if record.network {

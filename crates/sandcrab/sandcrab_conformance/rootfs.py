@@ -42,7 +42,13 @@ class RootfsProbe(OverlayProbe):
             for source in sources:
                 files[source.lstrip('/')] = Path(source).read_bytes()
         entries = [(name, tarfile.REGTYPE, data, 0o755) for name, data in sorted(files.items())]
-        entries += [('workspace/seed', tarfile.REGTYPE, b'seeded workspace', 0o644),
+        manifest = {'version': 1, 'commands': [
+            {'name': 'save', 'host': True, 'args': [
+                {'name': 'files', 'kind': 'file', 'positional': True, 'multiple': True, 'required': True}
+            ]}
+        ]}
+        entries += [('workspace/.sb/commands.json', tarfile.REGTYPE, json.dumps(manifest).encode(), 0o644),
+                    ('workspace/seed', tarfile.REGTYPE, b'seeded workspace', 0o644),
                     ('opt/base', tarfile.REGTYPE, b'template environment', 0o644)]
         return archive(entries)
 
@@ -74,6 +80,24 @@ class RootfsProbe(OverlayProbe):
         self.forget(request)
         assert self.execute(parent, 'test ! -w /sandcrab-driver && test ! -w /sandcrab/sandcrab && test ! -w /sandcrab && printf protected') == 'protected'
         self.done('rootfs-host-calls-use-the-fixed-protected-runtime-bindings')
+
+        assert self.execute(parent, 'command -v sb').strip() == '/sandcrab/sb'
+        assert self.execute(parent, 'test ! -w /sandcrab/sb && printf protected') == 'protected'
+        assert 'files' in self.execute(parent, 'sb save --help')
+        request, _ = self.session_exec(parent, 'sb save seed', wait=False)
+        with Calls(self.socket, request) as events:
+            pending = events.until('call')
+            digest = hashlib.sha256(b'seeded workspace').hexdigest()
+            assert json.loads(base64.b64decode(pending['base64'])) == {
+                'command': 'save', 'args': {'files': [{'path': 'seed', 'sha256': digest}]}
+            }
+            status, value = http(self.socket, 'POST', f'/v1/runs/{request["id"]}/calls/{pending["id"]}/reply',
+                                 {'base64': base64.b64encode(b'saved').decode()})
+            assert status == 200, value
+            result = self.wait(request)
+            assert result['state'] == 'succeeded' and result['result']['stdout'] == 'saved', result
+        self.forget(request)
+        self.done('read-only-sb-discovers-and-forwards-workspace-file-digests-without-an-interpreter')
 
         self.execute(parent, 'mv /opt/base /workspace/moved; printf changed > moved')
         child = self.child(parent)
@@ -137,6 +161,8 @@ class RootfsProbe(OverlayProbe):
 
         for entry in [('workspace', tarfile.SYMTYPE, str(self.secret.parent), 0o777),
                       ('workspace', tarfile.REGTYPE, b'wrong node', 0o644),
+                      ('sandcrab/sb', tarfile.SYMTYPE, str(self.secret), 0o777),
+                      ('sandcrab/fake', tarfile.REGTYPE, b'shadowed program', 0o755),
                       ('sandcrab-driver', tarfile.REGTYPE, b'unwanted copy-up', 0o644)]:
             invalid = self.put(archive([entry]))
             rejected = self.session_open(templateId=invalid['id'], rootfs=True, wait=False)
