@@ -32,10 +32,12 @@ Frozen archived text is excluded from current-link validation.
 
 Provider issues and the [decision form](../../.github/ISSUE_TEMPLATE/decision.md) keep authority changes reviewable even when a consumer has a parallel delivery. The [size check](../../scripts/check_pr_size.py) compares the complete branch with its merge base. A history of small commits alone cannot bound the final review. The [PR form](../../.github/pull_request_template.md) links each asserted outcome to replayable observations and records remaining risk.
 
+[Optional advisory review](../../.github/workflows/deepseek-review.yml) runs trusted default-branch code against a pinned internal public comparison. Untrusted text only reaches bounded read tools. A provider report cannot replace a required check or a maintainer decision. Automatic review requires the repository variable `DEEPSEEK_AUTO_REVIEW=true` and a `DEEPSEEK_API_KEY` secret in the `deepseek` environment. Manual review requires the paid dispatch confirmation and that secret.
+
 ## Alternatives
 
-Copying the consumer's Gradle governance, path lanes, bilingual rules, word budgets
-and paid AI review would add dependencies and maintenance unrelated to this repository.
+Copying the consumer's Gradle governance, path lanes, bilingual rules and word budgets
+would add dependencies and maintenance unrelated to this repository.
 Python's standard library and a small dedicated workflow cover the present checks;
 Gradle remains scoped to the JVM SDK fixture.
 
