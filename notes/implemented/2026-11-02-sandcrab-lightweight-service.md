@@ -48,6 +48,13 @@ before cleanup. Unknown ownership refuses startup and preserves data; uncertain
 cleanup retains admission. Missing kernel support refuses execution rather than
 selecting an unrestricted subprocess.
 
+The [guest command driver](../../crates/sandcrab-shell/README.md) uses a
+versioned pipe protocol so a supervisor can reject an incompatible peer before
+dispatch. Keeping Bash state and stream attribution in a separately testable
+guest program avoids linking daemon policy into the driver. The host must keep
+deadlines, resource enforcement and cleanup outside guest control even when a
+command reports success.
+
 The [bootstrap filter](../../crates/sandcrab-launch/src/seccomp.rs) protects
 bubblewrap and its reaper before sandbox setup. Sealed workload filters take effect
 before guest execution: applying mount and namespace denials before setup would
