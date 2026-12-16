@@ -53,13 +53,13 @@ for runtime and measurement trade-offs.
 ## Quickstart
 
 On Ubuntu 22.04, Ubuntu 24.04 or Debian 12, run these three commands from a root
-shell on the systemd host. They download [v0.4.0](https://github.com/core607/sandcrab/releases/tag/v0.4.0),
-install the service and execute Python. A private mirror can supply an authorized
-asset URL through `SANDCRAB_BUNDLE_URL`.
+shell on the systemd host. They install [v0.5.0](https://github.com/core607/sandcrab/releases)
+and execute Python. Before publication, set `SANDCRAB_BUNDLE_URL` to an authorized
+candidate archive URL. A private mirror can use the same override.
 
 <!-- sandcrab-quickstart -->
 ```sh
-curl --fail --silent --show-error --location --output sandcrab-linux-x86_64.zip "${SANDCRAB_BUNDLE_URL:-https://github.com/core607/sandcrab/releases/download/v0.4.0/sandcrab-linux-x86_64.zip}"
+curl --fail --silent --show-error --location --output sandcrab-linux-x86_64.zip "${SANDCRAB_BUNDLE_URL:-https://github.com/core607/sandcrab/releases/download/v0.5.0/sandcrab-linux-x86_64.zip}"
 python3 -I sandcrab-linux-x86_64.zip
 /var/lib/sandcrab-release/sandcrab run -- python3 -c 'print(6 * 7)'
 ```
@@ -199,15 +199,14 @@ helper's notices and source. The [conformance runner](crates/sandcrab/docs/verif
 exercises real Linux sandboxes. [Inspect evals](evals/README.md) test agent use of the API.
 The [density benchmark](benchmarks/density/README.md) measures a reproducible workload.
 
-For a stable release above 0.3.1, set the service and both SDKs to the same
-version before tagging the commit. The [release workflow](.github/workflows/publish-sdks.yml)
-tests both packaged README examples against that commit's service archive. It
-publishes the service, then PyPI and npm, verifying the uploaded bytes at each
-destination. Rerun failed jobs to finish a partial release. If the tagged workflow
-itself needs a fix after service publication, run the workflow from `main` with
-`resume_run` set to the original tag run ID. It verifies the original SDK
-artifacts against the published release and submits only the missing packages.
-Use `candidate_tag` for a rehearsal.
+## Release checklist
+
+1. Set the service, Python and TypeScript package versions to the same stable version above 0.3.1. Update the lockfile and the installation examples. Check the [Go SDK](.github/workflows/go-sdk.yml) on the candidate source.
+2. Run the [release workflow](.github/workflows/publish-sdks.yml) on the candidate commit with `candidate_tag=vX.Y.Z` and leave `resume_run` empty. This rehearsal checks the packages against the service archive without publishing.
+3. When ready to publish, put both `vX.Y.Z` and `sdk/go/vX.Y.Z` on that exact commit and push the tags together. The root tag starts service publication, followed by PyPI and npm. The prefixed tag makes the nested Go module available at the matching version.
+4. Verify the uploaded bytes, container digest and installed-release checks. In a fresh Go module, run `go get github.com/core607/sandcrab/sdk/go@vX.Y.Z` and confirm the module tag points to the service commit.
+
+Rerun failed jobs to finish a partial release. If the tagged workflow itself needs a fix after service publication, run it from `main` with `resume_run` set to the original tag run ID. It verifies the original SDK artifacts against the published release and submits only the missing packages.
 
 Maintainers can test a released ZIP against a reviewed commit on a public consumer's own
 branch. Add the repository to the JSON array in the `SANDCRAB_DOWNSTREAM_REPOSITORIES`
