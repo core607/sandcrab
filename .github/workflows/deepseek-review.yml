@@ -1,0 +1,54 @@
+name: DeepSeek advisory review
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Open public internal PR number targeting main
+        type: string
+        required: true
+      confirm_paid:
+        description: Authorize a paid agent review of this public PR and relevant source
+        type: boolean
+        default: false
+  workflow_run:
+    workflows: [Repository documents and skills]
+    types: [completed]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  review:
+    if: >-
+      github.repository == 'core607/sandcrab' && github.ref == 'refs/heads/main' &&
+      github.run_attempt == 1 &&
+      ((github.event_name == 'workflow_dispatch' && inputs.confirm_paid) ||
+       (github.event_name == 'workflow_run' && vars.DEEPSEEK_AUTO_REVIEW == 'true' &&
+        github.event.workflow_run.event == 'pull_request' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.pull_requests[0].number &&
+        github.event.workflow_run.pull_requests[0].head.sha &&
+        github.event.workflow_run.run_attempt == 1 &&
+        github.event.workflow_run.conclusion == 'success'))
+    environment: deepseek
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/deepseek.py
+            scripts/deepseek_review.py
+          sparse-checkout-cone-mode: false
+      - name: Review public changes with read-only tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pr || github.event.workflow_run.pull_requests[0].number }}
+          EXPECTED_HEAD: ${{ github.event.workflow_run.pull_requests[0].head.sha }}
+          PAID_OPT_IN: ${{ inputs.confirm_paid || vars.DEEPSEEK_AUTO_REVIEW == 'true' }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+        run: python3 scripts/deepseek_review.py
