@@ -14,34 +14,17 @@ use sandcrab_core::{
     uuid,
 };
 use sandcrab_core::{install, job};
-use serde::{Deserialize, Serialize};
+use sandcrab_native::Record;
+use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
     fs::{self, DirBuilder, OpenOptions},
-    io::{self, Read, Write},
-    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt},
+    io::{self, Write},
+    os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
     sync::{Arc, atomic::AtomicBool},
     time::Duration,
 };
-
-#[derive(Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-struct Record {
-    root: PathBuf,
-    tools: PathBuf,
-    settings: PathBuf,
-    uid: u32,
-    gid: u32,
-    parent_pid: u32,
-    cgroup: PathBuf,
-    command: Vec<String>,
-    shell: bool,
-    workspace: PathBuf,
-    rootfs: Option<PathBuf>,
-    host_calls: bool,
-    network: bool,
-}
 
 fn command(args: &[String]) -> io::Result<std::process::Output> {
     checked(args, Duration::from_secs(15))
@@ -921,11 +904,10 @@ impl Runtime {
             &parent,
             &format!("run-{id}"),
             profile,
-            vec![
-                self.executable.to_string_lossy().into(),
-                "__launch".into(),
-                record.to_string_lossy().into(),
-            ],
+            self.config
+                .service
+                .backend
+                .launch(&self.executable, record)?,
         )?;
         let network = if profile.network.enabled() {
             let registered = self
@@ -994,166 +976,6 @@ pub(crate) fn release(root: &Path, records: &[PathBuf]) -> io::Result<()> {
         }
     }
     Ok(())
-}
-
-fn launch_file(path: &Path) -> io::Result<Vec<u8>> {
-    protected_directory(
-        path.parent()
-            .ok_or_else(|| invalid("Record needs a parent"))?,
-    )?;
-    let file = OpenOptions::new()
-        .read(true)
-        .custom_flags((OFlags::NOFOLLOW | OFlags::NONBLOCK).bits() as i32)
-        .open(path)?;
-    let info = file.metadata()?;
-    if !info.is_file()
-        || info.uid() != 0
-        || info.mode() & 0o022 != 0
-        || info.nlink() != 1
-        || info.len() > 65536
-    {
-        return Err(invalid(
-            "Launch record must be a protected root-owned regular file",
-        ));
-    }
-    let mut bytes = Vec::new();
-    file.take(65537).read_to_end(&mut bytes)?;
-    if bytes.len() > 65536 {
-        return Err(invalid("Launch record too large"));
-    }
-    Ok(bytes)
-}
-
-/// Trusted child joins its configured cgroup and drops identity before sandbox setup.
-pub fn launch(path: &Path) -> io::Result<()> {
-    let value =
-        sandcrab_core::parse(&launch_file(path)?).map_err(|_| invalid("Invalid launch JSON"))?;
-    let record: Record = serde_json::from_value(value)?;
-    if record.uid == 0 || record.gid == 0 {
-        return Err(invalid("Wrong execution account"));
-    }
-    if record.network {
-        crate::egress::export(&record.root)?;
-    }
-    sandcrab_core::process::enter(
-        &Cgroup::open(&record.cgroup)?,
-        record.uid,
-        record.gid,
-        record.parent_pid,
-    )?;
-    let binary = std::env::current_exe()?.canonicalize()?;
-    let sb = sandcrab_launch::guest_program(&binary, "sb").map_err(io::Error::other)?;
-    let bwrap = sandcrab_launch::verify_bundled_bwrap(&binary).map_err(io::Error::other)?;
-    let seccomp = sandcrab_launch::Seccomp::new().map_err(io::Error::other)?;
-    let policy: Value = sandcrab_core::parse(&launch_file(&record.settings)?)
-        .map_err(|_| invalid("Invalid policy JSON"))?;
-    sandcrab_launch::enter_bootstrap(&record.root).map_err(io::Error::other)?;
-    let command = if record.shell {
-        vec![
-            "/sandcrab-driver".into(),
-            "__shell".into(),
-            "/workspace".into(),
-        ]
-    } else {
-        record.command
-    };
-    let namespaces = if record.network {
-        // export() already established the disconnected namespace and its proxy.
-        sandcrab_launch::NamespaceMode::ProxyNetwork
-    } else {
-        sandcrab_launch::NamespaceMode::Workload
-    };
-    let mut args =
-        sandcrab_launch::sandbox_arguments(&bwrap, &seccomp, &policy, &command, namespaces)
-            .map_err(io::Error::other)?;
-    if let Some(rootfs) = &record.rootfs {
-        if record.workspace != rootfs.join("workspace") {
-            return Err(invalid("Rootfs workspace identity changed"));
-        }
-        crate::rootfs::mount(&mut args, rootfs)?;
-    }
-    let separator = args
-        .iter()
-        .position(|s| {
-            s == if record.rootfs.is_some() {
-                "--seccomp"
-            } else {
-                "--remount-ro"
-            }
-        })
-        .ok_or_else(|| invalid("Missing sandbox root protection"))?;
-    if record.shell || record.host_calls {
-        sandcrab_launch::trusted_executable(&binary).map_err(io::Error::other)?;
-    }
-    if record.shell {
-        args.splice(
-            separator..separator,
-            [
-                "--ro-bind".into(),
-                binary.to_string_lossy().into(),
-                "/sandcrab-driver".into(),
-            ],
-        );
-    }
-    if record.host_calls {
-        args.splice(
-            separator..separator,
-            [
-                "--ro-bind".into(),
-                binary.to_string_lossy().into(),
-                "/sandcrab/sandcrab".into(),
-                "--bind".into(),
-                record.root.join("calls").to_string_lossy().into(),
-                crate::host_calls::DIRECTORY.into(),
-            ],
-        );
-    }
-    let mut mounts = vec![
-        "--dir".into(),
-        "/sandcrab".into(),
-        "--ro-bind".into(),
-        sb.to_str()
-            .ok_or_else(|| invalid("Invalid sb path"))?
-            .into(),
-        "/sandcrab/sb".into(),
-        "--bind".into(),
-        record.root.join("tmp").to_string_lossy().into(),
-        "/tmp".into(),
-    ];
-    if record.rootfs.is_none() {
-        mounts.extend([
-            "--bind".into(),
-            record.workspace.to_string_lossy().into(),
-            "/workspace".into(),
-        ]);
-    }
-    mounts.extend(["--chdir".into(), "/workspace".into()]);
-    args.splice(separator..separator, mounts);
-    let path = if record.rootfs.is_some() {
-        "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin".into()
-    } else {
-        format!("{}:/usr/bin:/bin", record.tools.display())
-    };
-    let mut environment = vec![
-        ("HOME".into(), "/workspace".into()),
-        ("TMPDIR".into(), "/tmp".into()),
-        ("PATH".into(), format!("/sandcrab:{path}")),
-        ("SANDBOX_RUNTIME".into(), "1".into()),
-    ];
-    if record.network {
-        environment.extend(crate::egress::environment());
-    }
-    if record.host_calls && !record.shell {
-        environment.push((
-            "SANDBOX_EXECUTION_ID".into(),
-            record.root.file_name().unwrap().to_string_lossy().into(),
-        ));
-    }
-    Err(io::Error::other(sandcrab_launch::exec(
-        &args,
-        &environment,
-        &seccomp,
-    )))
 }
 
 /// Owns one persistent shell. Storage can be released only after its launcher and cgroup stop.

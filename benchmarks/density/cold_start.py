@@ -57,7 +57,7 @@ tracepoint:sched:sched_process_exit /pid == tid && (cgroup == {daemon_group} || 
 '''
     cleanup = 'clear(@owned);'
     if launcher is not None:
-        if not re.fullmatch(r'/var/lib/sandcrab-native-[a-zA-Z0-9_-]+/sandcrab', launcher):
+        if not re.fullmatch(r'/var/lib/sandcrab-native-[a-zA-Z0-9_-]+/sandcrab-native', launcher):
             raise ValueError('Invalid traced launcher path')
         source += f'''
 tracepoint:sched:sched_process_exec /cgroup == {daemon_group}/ {{
@@ -194,7 +194,8 @@ class Trace:
         self.version = subprocess.check_output(['bpftrace', '--version'], text=True, timeout=10).strip()
         source = program(self.fixture.name, self.fixture.daemon_group.stat().st_ino,
                          self.fixture.workloads_group.stat().st_ino,
-                         str(self.fixture.binary) if getattr(self.fixture, 'trace_syscalls', False) else None)
+                         str(self.fixture.binary.with_name('sandcrab-native'))
+                         if getattr(self.fixture, 'trace_syscalls', False) else None)
         self.source_sha256 = hashlib.sha256(source.encode()).hexdigest()
         before = time.clock_gettime_ns(time.CLOCK_BOOTTIME)
         self.process = await asyncio.create_subprocess_exec(
@@ -272,7 +273,7 @@ async def measure(fixture, receipt, report, trials, with_volume=False, with_temp
             save(report, receipt)
     for item in receipt['trials']:
         item['timeline'] = timeline(receipt['tracer']['events'], item['submitBootNs'], item['readyBootNs'],
-                                    item['sessionCgroupId'], str(fixture.binary))
+                                    item['sessionCgroupId'], str(fixture.binary.with_name('sandcrab-native')))
         item['status'] = item['timeline']['status']
     if receipt['tracer']['status'] != 'PASS' or any(item['status'] != 'COMPLETE' for item in receipt['trials']):
         receipt['measurementStatus'] = 'ERROR'

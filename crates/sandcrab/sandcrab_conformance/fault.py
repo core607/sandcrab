@@ -100,6 +100,7 @@ class LaunchFaults:
 class Controller:
     def __init__(self, args):
         self.args = args
+        self.plugin = args.binary.with_name("sandcrab-native")
         self.traced, self.held, self.selected = set(), set(), {}
         self.birth = {}
         self.unavailable_binary = None
@@ -120,8 +121,8 @@ class Controller:
 
     def restore_binary(self):
         if self.unavailable_binary is not None:
-            assert not self.args.binary.exists()
-            self.unavailable_binary.rename(self.args.binary)
+            assert not self.plugin.exists()
+            self.unavailable_binary.rename(self.plugin)
             self.unavailable_binary = None
 
     def select_birth_failure(self, child):
@@ -144,20 +145,20 @@ class Controller:
         unavailable = self.args.directory / 'unavailable-binary'
         assert self.unavailable_binary is None and not unavailable.exists()
         # The child is stopped before its first instruction. Rename only the
-        # fixture's executable; its running daemon mapping remains intact.
-        self.args.binary.rename(unavailable)
+        # fixture's Native backend. The running daemon stays available.
+        self.plugin.rename(unavailable)
         self.unavailable_binary = unavailable
         self.gate.unlink()
 
     def selected_launch(self, argv):
-        if len(argv) != 3 or argv[0] != str(self.args.binary) or not self.gate.exists():
+        if len(argv) != 3 or not self.gate.exists():
             return None
         fault = json.loads(self.gate.read_text())
         path = Path(argv[2])
-        if argv[1] == '__launch' and fault['kind'] == 'launch':
+        if argv[:2] == [str(self.plugin), 'launch-v1'] and fault['kind'] == 'launch':
             assert path.parent == self.args.runtime / 'records'
             record = json.loads(path.read_text())
-        elif argv[1] == '__helper' and fault['kind'] in ('file', 'copy'):
+        elif argv[:2] == [str(self.args.binary), '__helper'] and fault['kind'] in ('file', 'copy'):
             assert path.parent.parent == self.args.runtime / 'helper-jobs'
             # Helper records live on the daemon's private tmpfs mounts.
             view = Path(f'/proc/{self.args.pid}/root') / path.relative_to('/')
@@ -206,7 +207,7 @@ class Controller:
                 return
             self.selected[pid] = selected
             phase = selected['fault']['phase']
-            if argv[1:2] in (['__launch'], ['__helper']):
+            if argv[1:2] in (['launch-v1'], ['__helper']):
                 group = Path(selected['record']['cgroup'])
                 if phase == 'before':
                     self.held.add(pid)

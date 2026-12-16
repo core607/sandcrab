@@ -11,7 +11,8 @@ from zipfile import ZipFile
 
 
 RELEASE = Path('/var/lib/sandcrab-release')
-FILES = {'sandcrab': 0o755, 'sb': 0o755, 'bwrap': 0o755, 'bwrap-notices.txt': 0o644, 'bwrap-source.tar.xz': 0o644,
+FILES = {'sandcrab': 0o755, 'sandcrab-native': 0o755, 'sandcrab-agent': 0o755, 'sb': 0o755,
+         'bwrap': 0o755, 'bwrap-notices.txt': 0o644, 'bwrap-source.tar.xz': 0o644,
          'LICENSE': 0o644, 'THREAT-MODEL.md': 0o644, 'THIRD-PARTY-NOTICES.txt': 0o644,
          'rust-library-copyright.html': 0o644}
 ELF_MACHINES = {62: 'x86_64', 183: 'aarch64'}
@@ -152,7 +153,7 @@ class ServiceBackup:
 
 def install_files(archive, target, *, upgrade=False, configure=False, host_arch=None):
     if sorted(archive.namelist()) != sorted([*FILES, '__main__.py']):
-        raise ValueError('The release ZIP must contain Sandcrab, sb, bwrap, notices, source, license and threat model')
+        raise ValueError('The release ZIP must contain exactly the matching programs, notices, source, license and threat model')
     _check_archive_arch(archive, host_arch=host_arch)
     protected_directory(target.parent)
     parent = os.open(target.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)

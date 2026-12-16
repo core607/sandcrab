@@ -73,7 +73,7 @@ class BundleFiles(unittest.TestCase):
         spec.loader.exec_module(package)
         payload = self.root / 'payload'
         payload.mkdir()
-        for name in ('sandcrab', 'sb', 'bwrap', 'bwrap-notices.txt', 'bwrap-source.tar.xz', 'THIRD-PARTY-NOTICES.txt', 'rust-library-copyright.html'):
+        for name in ('sandcrab', 'sandcrab-native', 'sandcrab-agent', 'sb', 'bwrap', 'bwrap-notices.txt', 'bwrap-source.tar.xz', 'THIRD-PARTY-NOTICES.txt', 'rust-library-copyright.html'):
             (payload / name).write_bytes(name.encode())
         for name in ('LICENSE', 'THREAT-MODEL.md'):
             shutil.copyfile(repository / name, payload / name)
@@ -168,17 +168,18 @@ class BundleFiles(unittest.TestCase):
 
         arm_zip = self.stack.enter_context(ZipFile(BytesIO(), 'w'))
         for name in [*self.entry.FILES, '__main__.py']:
-            content = elf_header(183) if name in ('sandcrab', 'sb', 'bwrap') else name.encode()
+            content = elf_header(183) if name in ('sandcrab', 'sandcrab-native', 'sandcrab-agent', 'sb', 'bwrap') else name.encode()
             arm_zip.writestr(name, content)
         with self.assertRaisesRegex(RuntimeError, 'targets aarch64, but host architecture is x86_64'):
             self.entry.install_files(arm_zip, self.release, host_arch='x86_64')
         self.assertFalse(self.release.exists())
-        mixed = self.stack.enter_context(ZipFile(BytesIO(), 'w'))
-        for name in arm_zip.namelist():
-            mixed.writestr(name, elf_header(62) if name == 'sb' else arm_zip.read(name))
-        with self.assertRaisesRegex(RuntimeError, 'member sb targets x86_64'):
-            self.entry.install_files(mixed, self.release, host_arch='aarch64')
-        self.assertFalse(self.release.exists())
+        for companion in ('sandcrab-native', 'sandcrab-agent', 'sb'):
+            mixed = self.stack.enter_context(ZipFile(BytesIO(), 'w'))
+            for name in arm_zip.namelist():
+                mixed.writestr(name, elf_header(62) if name == companion else arm_zip.read(name))
+            with self.assertRaisesRegex(RuntimeError, f'member {companion} targets x86_64'):
+                self.entry.install_files(mixed, self.release, host_arch='aarch64')
+            self.assertFalse(self.release.exists())
         self.assertTrue(self.entry.install_files(arm_zip, self.release, host_arch='aarch64'))
 
 

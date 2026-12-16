@@ -80,14 +80,15 @@ def dependency_inventory(binary, tools):
     for group, programs in groups.items():
         observed[group] = [{'program': name, 'purpose': purpose, 'present': shutil.which(name) is not None}
                            for name, purpose in programs.items()]
-    sb = binary.with_name('sb')
-    observed['core'].append({'program': 'bundled sb',
-                             'purpose': 'guest command discovery and invocation',
-                             'present': sb.is_file(), **binary_footprint(sb)})
-    helper = binary.with_name('bwrap')
-    observed['core'].append({'program': 'bundled bwrap',
-                             'purpose': 'namespace, mount isolation and compiled seccomp filter',
-                             'present': helper.is_file(), **binary_footprint(helper)})
+    for group, name, purpose in [
+        ('core', 'sandcrab-native', 'Native workload launcher'),
+        ('sessions', 'sandcrab-agent', 'guest shell protocol'),
+        ('core', 'sb', 'guest command discovery and invocation'),
+        ('core', 'bwrap', 'namespace, mount isolation and compiled seccomp filter'),
+    ]:
+        path = binary.with_name(name)
+        observed[group].append({'program': 'bundled ' + name, 'purpose': purpose,
+                                'present': path.is_file(), **binary_footprint(path)})
     return {'runtimeExecutables': observed,
             'runtimeExecutableCount': sum(len(rows) for rows in observed.values()),
             'runtimeExecutableCountWithoutProjectQuotas': sum(len(rows) for group, rows in observed.items()

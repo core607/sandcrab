@@ -108,14 +108,6 @@ fn parse_guest_call(args: &[String]) -> io::Result<(&str, u64)> {
 
 fn execute(args: &[String]) -> io::Result<i32> {
     match args {
-        [mode, path] if mode == "__shell" => {
-            sandcrab_shell::run(Path::new(path), "SANDBOX_EXECUTION_ID")?;
-            return Ok(0);
-        }
-        [mode, path] if mode == "__launch" => {
-            runtime::launch(Path::new(path))?;
-            return Ok(0);
-        }
         [mode, path] if mode == "__helper" => {
             helper::launch(Path::new(path))?;
             return Ok(0);

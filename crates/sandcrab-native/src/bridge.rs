@@ -1,6 +1,5 @@
 //! A protected one-use Unix channel transfers a private-namespace TCP listener.
 //! Only the trusted root launcher uses it, before credential drop and seccomp.
-use crate::config::invalid;
 use rustix::{
     fd::{AsFd, AsRawFd, OwnedFd},
     fs::{Mode, OFlags, open},
@@ -45,12 +44,12 @@ pub fn export(root: &Path) -> io::Result<()> {
         .uid
         .is_root()
     {
-        return Err(invalid("Proxy bridge peer is not root"));
+        return Err(io::Error::other("Proxy bridge peer is not root"));
     }
     let original = std::fs::read_link("/proc/self/ns/net")?;
     sandcrab_core::process::private_network_namespace()?;
     if std::fs::read_link("/proc/self/ns/net")? == original {
-        return Err(invalid("Proxy network namespace was not isolated"));
+        return Err(io::Error::other("Proxy network namespace was not isolated"));
     }
     let listener = TcpListener::bind(SocketAddrV4::new(Ipv4Addr::LOCALHOST, PORT))?;
     listener.set_nonblocking(true)?;
@@ -58,7 +57,7 @@ pub fn export(root: &Path) -> io::Result<()> {
     let mut buffer = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(1))];
     let mut ancillary = SendAncillaryBuffer::new(&mut buffer);
     if !ancillary.push(SendAncillaryMessage::ScmRights(&fds)) {
-        return Err(invalid("Proxy descriptor buffer is too small"));
+        return Err(io::Error::other("Proxy descriptor buffer is too small"));
     }
     if sendmsg(
         &control,
@@ -67,12 +66,12 @@ pub fn export(root: &Path) -> io::Result<()> {
         SendFlags::NOSIGNAL,
     )? != PACKET.len()
     {
-        return Err(invalid("Incomplete proxy descriptor publication"));
+        return Err(io::Error::other("Incomplete proxy descriptor publication"));
     }
     let mut ack = [0];
     control.read_exact(&mut ack)?;
     if ack != *b"x" {
-        return Err(invalid("Proxy listener was not acknowledged"));
+        return Err(io::Error::other("Proxy listener was not acknowledged"));
     }
     // Both descriptors close here. The workload inherits only its network
     // namespace; neither the host channel nor listener reaches untrusted code.
@@ -84,7 +83,7 @@ pub fn receive(control: &UnixStream) -> io::Result<TcpListener> {
         .uid
         .is_root()
     {
-        return Err(invalid("Proxy bridge peer is not root"));
+        return Err(io::Error::other("Proxy bridge peer is not root"));
     }
     let mut packet = [0; 64];
     let mut buffer = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(1))];
@@ -101,28 +100,32 @@ pub fn receive(control: &UnixStream) -> io::Result<TcpListener> {
         || result.bytes != PACKET.len()
         || &packet[..result.bytes] != PACKET
     {
-        return Err(invalid("Invalid proxy listener packet"));
+        return Err(io::Error::other("Invalid proxy listener packet"));
     }
     let mut received = None;
     for message in ancillary.drain() {
         let RecvAncillaryMessage::ScmRights(fds) = message else {
-            return Err(invalid("Unexpected proxy control message"));
+            return Err(io::Error::other("Unexpected proxy control message"));
         };
         for fd in fds {
             if received.replace(fd).is_some() {
-                return Err(invalid("Unexpected extra proxy descriptor"));
+                return Err(io::Error::other("Unexpected extra proxy descriptor"));
             }
         }
     }
-    let fd = received.ok_or_else(|| invalid("Missing proxy listener descriptor"))?;
+    let fd = received.ok_or_else(|| io::Error::other("Missing proxy listener descriptor"))?;
     if rustix::net::sockopt::socket_type(&fd)? != rustix::net::SocketType::STREAM
         || !rustix::net::sockopt::socket_acceptconn(&fd)?
     {
-        return Err(invalid("Exported proxy descriptor is not a listener"));
+        return Err(io::Error::other(
+            "Exported proxy descriptor is not a listener",
+        ));
     }
     let listener = TcpListener::from(fd);
     if listener.local_addr()? != SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, PORT)) {
-        return Err(invalid("Exported proxy listener has the wrong address"));
+        return Err(io::Error::other(
+            "Exported proxy listener has the wrong address",
+        ));
     }
     listener.set_nonblocking(true)?;
     Ok(listener)

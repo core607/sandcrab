@@ -40,9 +40,9 @@ def systemd(bundle, passed):
         raise RuntimeError('The execution account is already present')
     fresh()
     release.mkdir(mode=0o755)
-    for name in ('sandcrab', 'sb', 'bwrap', 'bwrap-source.tar.xz', 'bwrap-notices.txt'):
+    for name in ('sandcrab', 'sandcrab-native', 'sandcrab-agent', 'sb', 'bwrap', 'bwrap-source.tar.xz', 'bwrap-notices.txt'):
         shutil.copyfile(bundle / name, release / name)
-        (release / name).chmod(0o755 if name in ('sandcrab', 'sb', 'bwrap') else 0o644)
+        (release / name).chmod(0o755 if name in ('sandcrab', 'sandcrab-native', 'sandcrab-agent', 'sb', 'bwrap') else 0o644)
     exe = release / 'sandcrab'
     dry = run([exe, 'install', '--dry-run']).stdout
     assert all(word in dry for word in ('sandcrab-exec', 'sandcrab.slice', 'sandcrab.service',
@@ -212,7 +212,7 @@ def container(image, passed, bundle=None):
     with disposable_machine(image, passed, systemd=bundle is not None) as identifier:
         deadline = time.monotonic() + 25
         if bundle:
-            for program in ('sandcrab','sb','bwrap','bwrap-notices.txt','bwrap-source.tar.xz'):
+            for program in ('sandcrab','sandcrab-native','sandcrab-agent','sb','bwrap','bwrap-notices.txt','bwrap-source.tar.xz'):
                 run(['docker','cp',bundle/program,identifier+':/root/'+program])
             run(['docker','cp',Path(__file__),identifier+':/root/probe.py'])
             result = run(['docker','exec','-e','SANDCRAB_INSTALL_DISPOSABLE=1',identifier,

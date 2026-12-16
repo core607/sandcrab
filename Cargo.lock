@@ -455,7 +455,7 @@ dependencies = [
  "rustix",
  "sandcrab-core",
  "sandcrab-launch",
- "sandcrab-shell",
+ "sandcrab-native",
  "serde",
  "serde_json",
  "sha2",
@@ -487,6 +487,17 @@ dependencies = [
  "seccompiler",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "sandcrab-native"
+version = "0.1.0"
+dependencies = [
+ "rustix",
+ "sandcrab-core",
+ "sandcrab-launch",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

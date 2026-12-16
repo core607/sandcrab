@@ -1,6 +1,6 @@
 //! Domain-authorized egress lives in the daemon. Workloads reach only a TCP
 //! listener in their otherwise disconnected network namespace.
-mod bridge;
+use sandcrab_native::bridge;
 mod dns;
 mod io;
 pub mod policy;
@@ -31,8 +31,6 @@ use std::{
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
-
-pub use bridge::export;
 
 #[derive(Default)]
 struct State {
@@ -463,24 +461,6 @@ impl Drop for Hub {
             let _ = worker.join();
         }
     }
-}
-
-pub fn environment() -> Vec<(String, String)> {
-    let http = format!("http://127.0.0.1:{}", bridge::PORT);
-    let socks = format!("socks5h://127.0.0.1:{}", bridge::PORT);
-    [
-        ("http_proxy", &http),
-        ("https_proxy", &http),
-        ("HTTP_PROXY", &http),
-        ("HTTPS_PROXY", &http),
-        ("all_proxy", &socks),
-        ("ALL_PROXY", &socks),
-        ("no_proxy", &String::new()),
-        ("NO_PROXY", &String::new()),
-    ]
-    .into_iter()
-    .map(|(name, value)| (name.into(), value.clone()))
-    .collect()
 }
 
 #[cfg(test)]

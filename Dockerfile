@@ -28,10 +28,9 @@ RUN host_arch="$(uname -m)" \
       arm64) rust_target=aarch64-unknown-linux-musl ;; \
       *) echo "Unsupported TARGETARCH: ${TARGETARCH:-}" >&2; exit 1 ;; \
     esac \
-    && cargo build --locked --release --target "$rust_target" --bin sandcrab --bin sb \
+    && cargo build --locked --release --target "$rust_target" --bin sandcrab --bin sandcrab-native --bin sandcrab-agent --bin sb \
     && mkdir /notices /out \
-    && cp "/source/target/$rust_target/release/sandcrab" /out/sandcrab \
-    && cp "/source/target/$rust_target/release/sb" /out/sb \
+    && (cd "/source/target/$rust_target/release" && cp sandcrab sandcrab-native sandcrab-agent sb /out/) \
     && cargo metadata --locked --offline --format-version 1 --filter-platform "$rust_target" > /notices/dependencies.json \
     && cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" /notices/rust-library-copyright.html
 

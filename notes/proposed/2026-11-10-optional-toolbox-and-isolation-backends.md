@@ -77,7 +77,8 @@ user's grants and context, then bind the sandbox and host-call observer accordin
 
 ### Optional future isolation backend
 
-The current namespace backend remains the default. A KVM microVM backend is a
+The [bundled Native plugin](../../crates/sandcrab-native/README.md) provides the
+default namespace backend. A KVM microVM backend is a
 future optional extension, not an implemented capability or a new installation
 requirement. It would extend the present same-kernel scope for explicitly opted-in
 hosts while leaving the no-KVM reference workload and default unchanged.
@@ -118,7 +119,7 @@ recovered after disclosure, and pure local computations remain possible within
 the authority of an already admitted sandbox until it is terminated.
 
 Each caller must select a frame grammar, state binding, effect and revocation
-contract before enabling the proposed extensions. A microVM prototype and backend interface require
+contract before enabling the proposed extensions. A microVM prototype and cross-backend interface require
 their own workload evidence and implementation decision.
 
 ## Verification

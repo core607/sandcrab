@@ -632,6 +632,7 @@ mod tests {
     fn product_fields_and_host_configuration_are_not_request_options() {
         for key in [
             "accountId",
+            "backend",
             "workspaceId",
             "uid",
             "mounts",

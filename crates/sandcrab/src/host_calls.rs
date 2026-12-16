@@ -17,7 +17,7 @@ use std::{
 pub const BYTES: usize = 65536;
 pub const COUNT: usize = 64;
 pub const FRAME: usize = 128 * 1024;
-pub const DIRECTORY: &str = "/sandcrab-calls";
+pub use sandcrab_native::CALLS as DIRECTORY;
 
 pub fn decode(value: &Value) -> Result<Vec<u8>, &'static str> {
     let text = value.as_str().ok_or("INVALID_CALL_PAYLOAD")?;
