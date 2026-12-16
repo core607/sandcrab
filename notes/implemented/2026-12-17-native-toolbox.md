@@ -12,12 +12,14 @@ The [native guest CLI](../../crates/sandcrab/docs/sb.md) uses a versioned data m
 
 ## Alternatives
 
-Keeping [Python discovery](2026-12-14-optional-python-toolbox.md) requires packaging an interpreter even for compiled tools. Loading plugins on the host would execute untrusted code during discovery. Registering each command with the daemon would make application policy part of a privileged service.
+Python signature discovery would require an interpreter in guests that run only compiled tools. Loading plugins on the host would execute untrusted code during discovery. Registering each command with the daemon would make application policy part of a privileged service.
 
 ## Consequences
 
 Callers must keep their manifests and handlers consistent. The CLI cannot attest to file contents or authorize a request. A process may bypass it, copy a visible tool or modify a file after hashing. A caller must validate the exact bytes it uses and enforce revocation independently of help and discovery.
 
+For conditional publication, select files before admitting a guest. Validate selection rules against a stable source tree and fail closed on an unknown condition. Prepare a fresh private snapshot and bind its paths and content digests to the caller's authorization decision. Changing the manifest cannot withdraw previously disclosed bytes.
+
 ## Verification
 
-[Executable tests](../../crates/sandcrab/tests/sb.rs) exercise discovery, typed invocation, file handling and input rejection. They establish the CLI contract independently of containment.
+[Executable tests](../../crates/sandcrab/tests/sb.rs) exercise discovery, typed invocation, file handling and input rejection. The [native](../../crates/sandcrab/sandcrab_conformance/native.py) and [rootfs](../../crates/sandcrab/sandcrab_conformance/rootfs.py) conformance suites check read-only mounting, offline use and host-call forwarding.

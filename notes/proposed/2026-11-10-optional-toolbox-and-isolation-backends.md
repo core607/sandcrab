@@ -12,12 +12,12 @@ state, credentials or authorization into the sandbox service.
 
 ## Proposal
 
-The [optional Python toolbox](../implemented/2026-12-14-optional-python-toolbox.md)
-owns guest command discovery, invocation and static snapshot selection. The
+The [native guest CLI](../implemented/2026-12-17-native-toolbox.md) provides
+command discovery, invocation and host-call forwarding. Callers select the
+commands and files visible in each workspace. The
 [provider decision](../implemented/2026-11-02-sandcrab-lightweight-service.md)
 still governs the small-host default. The sections below propose caller-side
-effects, optional text invocation and a possible isolation backend. None of
-these three extensions is part of the toolbox.
+state binding, optional text invocation and a possible isolation backend.
 
 ### Caller-owned state and visibility
 
@@ -124,7 +124,7 @@ their own workload evidence and implementation decision.
 ## Verification
 
 Before accepting an implementation, exercise the standalone caller example
-through the public API. Verify hierarchical help and function discovery,
+through the public API. Verify hierarchical help and command discovery,
 absence of hidden files and metadata in fresh workspaces, state validation,
 cross-user denial, revoked direct host calls, retained tool copies, session teardown,
 duplicate effects and uncertain outcomes. Use malformed, quoted, multiple and
