@@ -294,6 +294,7 @@ pub fn install(dry_run: bool, container: bool, upgrade: bool) -> io::Result<()> 
         return Err(invalid("Install the release at a protected, absolute path"));
     }
     sandcrab_launch::trusted_executable(&exe).map_err(io::Error::other)?;
+    sandcrab_launch::guest_program(&exe, "sb").map_err(io::Error::other)?;
     sandcrab_launch::verify_bundled_bwrap(&exe).map_err(io::Error::other)?;
     for name in ["/usr/bin/python3", "/bin/bash", "/usr/sbin/nologin"] {
         if !Path::new(name).is_file() {

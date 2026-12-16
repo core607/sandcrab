@@ -165,6 +165,13 @@ pub fn doctor(path: &Path) -> io::Result<i32> {
             .map_err(io::Error::other),
         "Install the matching bwrap next to sandcrab in the protected release directory.",
     );
+    ok &= report(
+        "sb",
+        std::env::current_exe()
+            .and_then(|exe| sandcrab_launch::guest_program(&exe, "sb").map_err(io::Error::other))
+            .map(|p| p.display().to_string()),
+        "Install sb next to sandcrab with mode 0755 in the protected release directory.",
+    );
     let config = (|| {
         protected_directory(
             path.parent()

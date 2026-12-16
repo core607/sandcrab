@@ -1,7 +1,7 @@
 # Custom installation
 
 Build with the [release target](../../../README.md#build-and-test). In `build/bin`,
-`sandcrab` and `bwrap` are static executables; install both with mode 0755 in
+`sandcrab`, `sb` and `bwrap` are static executables. Install all three with mode 0755 in
 the same root-owned directory with protected ancestors. Keep `bwrap-notices.txt`
 and `bwrap-source.tar.xz` alongside them with mode 0644. The
 [helper build](../../sandcrab-launch/bwrap/README.md) owns its version, source and

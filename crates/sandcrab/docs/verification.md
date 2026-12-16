@@ -12,7 +12,7 @@ sudo python3 crates/sandcrab/conformance.py \
 ```
 
 Run on a disposable root Linux/systemd host with the workload tools prepared by
-`scripts/prepare-tools.sh`. The binary and verified bwrap must remain
+`scripts/prepare-tools.sh`. The daemon, guest `sb` and verified bwrap must remain
 beside each other. Fixtures own bounded slices, services, storage and credentials.
 `SANDCRAB_PROBE_ROOT` selects a protected root-owned parent on an overlay-capable
 filesystem, default `/var/lib`; container fixtures need a data volume for it.

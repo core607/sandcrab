@@ -73,7 +73,7 @@ jobs:
           fi
           python3 scripts/release_packages.py "$tag" sdk-packages
           python3 scripts/release_assets.py "$tag" \
-            dist/{sandcrab,bwrap,bwrap-notices.txt,bwrap-source.tar.xz,sandcrab-linux-x86_64.zip,sandcrab-linux-aarch64.zip,LICENSE,THREAT-MODEL.md,THIRD-PARTY-NOTICES.txt,rust-library-copyright.html,SHA256SUMS} \
+            dist/{sandcrab,sb,bwrap,bwrap-notices.txt,bwrap-source.tar.xz,sandcrab-linux-x86_64.zip,sandcrab-linux-aarch64.zip,LICENSE,THREAT-MODEL.md,THIRD-PARTY-NOTICES.txt,rust-library-copyright.html,SHA256SUMS} \
             sdk-packages/pypi/* sdk-packages/npm/*
           docker load --input image/sandcrab-image.tar.gz
           source="sandcrab-ci:$GITHUB_SHA"

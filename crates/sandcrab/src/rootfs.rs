@@ -62,10 +62,22 @@ pub fn prepare(root: &Path, profile: &Profile) -> io::Result<()> {
     }
     directory(root, "workspace", profile.uid, profile.gid, 0o750)?;
     file(root, "sandcrab-driver")?;
-    if profile.host_calls {
-        directory(root, "sandcrab", 0, 0, 0o755)?;
-        directory(root, "sandcrab-calls", 0, 0, 0o755)?;
+    directory(root, "sandcrab", 0, 0, 0o755)?;
+    // This directory leads PATH. A template must never supply extra programs there.
+    let mut call_anchor = profile.host_calls;
+    for entry in fs::read_dir(root.join("sandcrab"))? {
+        match entry?.file_name().to_str() {
+            Some("sb") => (),
+            Some("sandcrab") => call_anchor = true,
+            _ => return Err(invalid("Rootfs /sandcrab is reserved for runtime programs")),
+        }
+    }
+    file(root, "sandcrab/sb")?;
+    if call_anchor {
         file(root, "sandcrab/sandcrab")?;
+    }
+    if profile.host_calls {
+        directory(root, "sandcrab-calls", 0, 0, 0o755)?;
     }
     Ok(())
 }

@@ -8,7 +8,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 def package(directory, entrypoint, arch='x86_64'):
     if arch not in ('x86_64', 'aarch64'):
         raise ValueError(f'Unsupported release architecture: {arch}')
-    files = ['sandcrab', 'bwrap', 'bwrap-notices.txt', 'bwrap-source.tar.xz', 'LICENSE', 'THREAT-MODEL.md',
+    files = ['sandcrab', 'sb', 'bwrap', 'bwrap-notices.txt', 'bwrap-source.tar.xz', 'LICENSE', 'THREAT-MODEL.md',
              'THIRD-PARTY-NOTICES.txt', 'rust-library-copyright.html']
     archive = directory / f'sandcrab-linux-{arch}.zip'
     with ZipFile(archive, 'x') as bundle:

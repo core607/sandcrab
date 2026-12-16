@@ -40,9 +40,9 @@ def systemd(bundle, passed):
         raise RuntimeError('The execution account is already present')
     fresh()
     release.mkdir(mode=0o755)
-    for name in ('sandcrab', 'bwrap', 'bwrap-source.tar.xz', 'bwrap-notices.txt'):
+    for name in ('sandcrab', 'sb', 'bwrap', 'bwrap-source.tar.xz', 'bwrap-notices.txt'):
         shutil.copyfile(bundle / name, release / name)
-        (release / name).chmod(0o755 if name in ('sandcrab', 'bwrap') else 0o644)
+        (release / name).chmod(0o755 if name in ('sandcrab', 'sb', 'bwrap') else 0o644)
     exe = release / 'sandcrab'
     dry = run([exe, 'install', '--dry-run']).stdout
     assert all(word in dry for word in ('sandcrab-exec', 'sandcrab.slice', 'sandcrab.service',
@@ -104,6 +104,14 @@ def systemd(bundle, passed):
         except HTTPError as e:
             assert e.code == 401
         passed('loopback discovery requires the generated credential')
+        guest = release / 'sb'
+        guest.chmod(0o644)
+        try:
+            refused = run([exe, 'doctor'], check=False)
+            assert refused.returncode and 'FAIL sb:' in refused.stderr and 'Fix:' in refused.stderr
+        finally:
+            guest.chmod(0o755)
+        passed('doctor reports an actionable damaged-sb failure')
         helper = release / 'bwrap'
         helper.chmod(0o644)
         try:
@@ -204,7 +212,7 @@ def container(image, passed, bundle=None):
     with disposable_machine(image, passed, systemd=bundle is not None) as identifier:
         deadline = time.monotonic() + 25
         if bundle:
-            for program in ('sandcrab','bwrap','bwrap-notices.txt','bwrap-source.tar.xz'):
+            for program in ('sandcrab','sb','bwrap','bwrap-notices.txt','bwrap-source.tar.xz'):
                 run(['docker','cp',bundle/program,identifier+':/root/'+program])
             run(['docker','cp',Path(__file__),identifier+':/root/probe.py'])
             result = run(['docker','exec','-e','SANDCRAB_INSTALL_DISPOSABLE=1',identifier,
@@ -227,6 +235,11 @@ def container(image, passed, bundle=None):
                                  '--','/usr/bin/id','-u']).stdout)
         assert result['state']=='succeeded' and int(result['result']['stdout'])>0
         passed('packaged daemon is usable in a bounded private cgroup without systemd')
+        offline = """mkdir .sb && printf '%s' '{"version":1,"commands":[{"name":"echo","exec":["cat"]}]}' > .sb/commands.json && sb echo"""
+        result = json.loads(run(['docker', 'exec', identifier, 'sandcrab', 'run',
+                                 '--', '/bin/sh', '-c', offline]).stdout)
+        assert result['state'] == 'succeeded' and result['result']['stdout'] == '{}', result
+        passed('packaged guest discovers and executes sb commands offline')
 
 
 def main():

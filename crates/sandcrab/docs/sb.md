@@ -1,6 +1,6 @@
 # Guest commands with `sb`
 
-Build on Linux with `cargo build --locked --bin sb`. Run the executable inside a sandbox. Treat the manifest as executable guest input. Running it on the host would give a selected program the host user's privileges.
+Every finite command and persistent session starts with read-only `/sandcrab/sb` on `PATH`, including template root filesystems. Run `sb` inside a sandbox. Local programs work with networking and host calls disabled. Treat the manifest as executable guest input. Running it on the host would give a selected program the host user's privileges.
 
 Put a UTF-8 JSON manifest at `/workspace/.sb/commands.json`. For example, a guest with `/bin/cat` can echo typed arguments and request a caller-owned save operation.
 

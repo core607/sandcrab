@@ -27,15 +27,16 @@ RUN host_arch="$(uname -m)" \
       arm64) rust_target=aarch64-unknown-linux-musl ;; \
       *) echo "Unsupported TARGETARCH: ${TARGETARCH:-}" >&2; exit 1 ;; \
     esac \
-    && cargo build --locked --release --target "$rust_target" --bin sandcrab \
+    && cargo build --locked --release --target "$rust_target" --bin sandcrab --bin sb \
     && mkdir /notices /out \
     && cp "/source/target/$rust_target/release/sandcrab" /out/sandcrab \
+    && cp "/source/target/$rust_target/release/sb" /out/sb \
     && cargo metadata --locked --offline --format-version 1 --filter-platform "$rust_target" > /notices/dependencies.json \
     && cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" /notices/rust-library-copyright.html
 
 FROM helper AS package
 ARG TARGETARCH
-COPY --from=binary /out/sandcrab /bundle/sandcrab
+COPY --from=binary /out/ /bundle/
 COPY --from=binary /usr/local/cargo/registry/src/ /usr/local/cargo/registry/src/
 COPY --from=binary /notices/dependencies.json /recipe/dependencies.json
 COPY --from=binary /notices/rust-library-copyright.html /bundle/rust-library-copyright.html

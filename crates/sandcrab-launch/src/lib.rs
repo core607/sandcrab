@@ -91,6 +91,21 @@ pub fn verify_programs(directory: &Path, programs: &[&str]) -> Result<(), Error>
     Ok(())
 }
 
+/// Resolve a fixed release sibling exposed to an unprivileged guest.
+pub fn guest_program(executable: &Path, name: &str) -> Result<PathBuf, Error> {
+    if Path::new(name).file_name() != Some(name.as_ref()) {
+        return Err(refuse("Guest program must be a release sibling"));
+    }
+    let program = executable.with_file_name(name);
+    trusted_executable(&program)?;
+    if fs::metadata(&program)?.permissions().mode() & 0o005 != 0o005 {
+        return Err(refuse(
+            "Guest program must be readable and executable by the workload",
+        ));
+    }
+    Ok(program)
+}
+
 /// Verify the pinned helper beside the resolved executable, without running unverified code.
 /// Both service startup and each unprivileged launch check its ownership and exact digest.
 pub fn verify_bundled_bwrap(executable: &Path) -> Result<PathBuf, Error> {
