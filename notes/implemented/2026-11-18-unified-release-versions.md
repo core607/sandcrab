@@ -4,7 +4,9 @@ Date: 2026-11-18
 
 ## Decision
 
-One stable tag identifies the Linux service, container image and both SDK distributions. Independent SDK releases previously gave callers different version numbers for the same service. A compatibility table would need continuing maintenance during a phase that promises no backwards compatibility. An SDK-only fix therefore advances every artifact. Each SDK warns on discovering a different advertised service version and keeps diagnostic and recovery operations available.
+One stable tag identifies the Linux service, container image, Python package and TypeScript package. Independent SDK releases previously gave callers different version numbers for the same service. A compatibility table would need continuing maintenance during a phase that promises no backwards compatibility. An SDK-only fix therefore advances every artifact. The Python and TypeScript SDKs warn on discovering a different advertised service version and keep diagnostic and recovery operations available.
+
+The [Go module](../../sdk/go/README.md) lives below the repository root. Go resolves its version from a subdirectory-prefixed Git tag. Keep `sdk/go/vX.Y.Z` on the same commit as `vX.Y.Z` so module consumers can select the matching source without a separate package upload. The [Go SDK check](../../.github/workflows/go-sdk.yml) builds a separate consumer module against the candidate source.
 
 GitHub Releases, PyPI and npm accept uploads independently. The registered [tag workflow](../../.github/workflows/publish-sdks.yml) verifies the packaged SDK examples against the candidate archive, publishes the service and reconciles each registry against its accepted files. Identical bytes make a retry safe. A mismatch stops publication. The top-level workflow retains its trusted publisher identity with [npm](https://docs.npmjs.com/trusted-publishers/) and [PyPI](https://docs.pypi.org/trusted-publishers/troubleshooting/).
 
