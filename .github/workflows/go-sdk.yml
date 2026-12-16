@@ -2,10 +2,10 @@ name: Go SDK
 
 on:
   pull_request:
-    paths: ['sdk/go/**', '.github/workflows/go-sdk.yml']
+    paths: ['sdk/go/**', 'crates/sandcrab/src/bin/sb/**', '.github/workflows/go-sdk.yml']
   push:
     branches: [main]
-    paths: ['sdk/go/**', '.github/workflows/go-sdk.yml']
+    paths: ['sdk/go/**', 'crates/sandcrab/src/bin/sb/**', '.github/workflows/go-sdk.yml']
 
 permissions:
   contents: read
@@ -35,3 +35,11 @@ jobs:
           go build -o "$RUNNER_TEMP/tools" .
           test "$(echo '{}' | "$RUNNER_TEMP/tools" games)" = '{"limit":10}'
           test "$(echo '{}' | "$RUNNER_TEMP/tools" 'status show')" = ready
+
+      - name: Run the guest example through the native launcher
+        working-directory: .
+        run: |
+          cargo build --locked --bin sb
+          "$RUNNER_TEMP/tools" --manifest > "$RUNNER_TEMP/commands.json"
+          test "$(target/debug/sb --manifest "$RUNNER_TEMP/commands.json" games --limit 5)" = '{"limit":5}'
+          test "$(target/debug/sb --manifest "$RUNNER_TEMP/commands.json" status show)" = ready
