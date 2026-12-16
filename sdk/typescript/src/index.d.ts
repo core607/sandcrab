@@ -181,7 +181,7 @@ export interface WorkspaceToolResult {
 }
 
 export class SandcrabClient {
-  workspaceTools(key: string, options?: { profile?: string; templateId?: string; freshChild?: boolean }): Promise<WorkspaceTools>;
+  workspaceTools(key: string, options?: { profile?: string; templateId?: string; rootfs?: boolean; freshChild?: boolean }): Promise<WorkspaceTools>;
   readonly defaultProfile: string | null;
   readonly timeoutMs: number;
   constructor(options?: SandcrabClientOptions);

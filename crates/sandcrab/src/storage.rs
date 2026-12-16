@@ -53,6 +53,8 @@ pub struct Plan {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub template_id: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub rootfs: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) temporary: bool,
 }
 impl Plan {
@@ -62,6 +64,7 @@ impl Plan {
     fn valid(&self) -> bool {
         uuid(&self.id)
             && name(&self.profile)
+            && (!self.rootfs || (self.workspace_key.is_some() && self.template_id.is_some()))
             && self.template_id.as_deref().is_none_or(|id| {
                 (self.workspace_key.is_some() || self.temporary) && crate::file_io::digest(id)
             })
@@ -152,6 +155,7 @@ impl Record {
             value["workspaceKey"] = json!(key);
             value["workspaceGeneration"] = json!(self.operation);
             value["templateId"] = json!(self.plan.template_id);
+            value["rootfs"] = json!(self.plan.rootfs);
         }
         value
     }
@@ -1201,6 +1205,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_a_template_workspace_can_bind_an_image_root() {
+        let key = "image";
+        let id = crate::workspace_api::storage_id(key).unwrap();
+        let mut plan: Plan = serde_json::from_value(json!({
+            "id":id, "profile":"python", "workspaceKey":key, "templateId":"a".repeat(64)
+        }))
+        .unwrap();
+        assert!(plan.valid());
+        let digest = plan.digest();
+        plan.rootfs = true;
+        assert!(plan.valid());
+        assert_ne!(plan.digest(), digest);
+        plan.template_id = None;
+        assert!(!plan.valid());
+        plan.template_id = Some("a".repeat(64));
+        plan.workspace_key = None;
+        plan.temporary = true;
+        assert!(!plan.valid());
+    }
+
+    #[test]
     fn plain_store_preserves_owned_data_and_explicit_quota_requirement_fails() {
         let root = Path::new("/source").join(format!(
             "sandcrab-storage-test-{}",
@@ -1234,6 +1259,7 @@ mod tests {
                     clone_from: None,
                     workspace_key: None,
                     template_id: None,
+                    rootfs: false,
                     temporary: false,
                     byte_limit: None,
                     inode_limit: None,

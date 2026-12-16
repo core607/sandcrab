@@ -36,6 +36,8 @@ pub(crate) fn storage_id(key: &str) -> Option<String> {
 struct Create {
     profile: String,
     template_id: Option<String>,
+    #[serde(default)]
+    rootfs: bool,
 }
 
 pub(crate) struct Shell {
@@ -61,7 +63,7 @@ impl Service {
             .copied()
             .unwrap_or(0);
         json!({"id":value["id"], "key":value["workspaceKey"], "generation":value["workspaceGeneration"], "submissionWindow":window, "serverId":self.id,
-        "profile":value["profile"], "templateId":value["templateId"], "state":value["state"], "code":value["code"],
+        "profile":value["profile"], "templateId":value["templateId"], "rootfs":value["rootfs"], "state":value["state"], "code":value["code"],
         "byteLimit":value["byteLimit"], "inodeLimit":value["inodeLimit"]})
     }
     pub(crate) fn workspace_route(
@@ -103,6 +105,7 @@ impl Service {
                 inode_limit: None,
                 workspace_key: Some(key.into()),
                 template_id: create.template_id,
+                rootfs: create.rootfs,
                 temporary: false,
             };
             let (status, reply) = self.begin_volume(store, plan, true);
@@ -320,7 +323,9 @@ impl Service {
                 volume_id: Some(volume.into()),
                 workspace_generation: Some(generation.as_str().unwrap().into()),
                 template_id: record["templateId"].as_str().map(str::to_owned),
-                rootfs: false,
+                rootfs: record["rootfs"]
+                    .as_bool()
+                    .ok_or_else(|| error(503, "STORAGE_UNAVAILABLE"))?,
                 resources: None,
                 keep_result: false,
             };

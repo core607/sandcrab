@@ -11,6 +11,7 @@ import uuid
 from .file import FileProbe, archive, binary_http
 from .host_calls import Calls
 from .native import Probe, call, connect, http
+from .rootfs import RootfsProbe
 from .streaming_file import header
 
 
@@ -132,6 +133,72 @@ max_records = 12
         assert http(self.socket, 'POST', route + '/delete', expected)[0] == 409
         self.done('delayed-mutations-cannot-alter-a-new-generation-of-the-same-key')
         self.template_workspace()
+        self.image_workspace()
+
+    def image_workspace(self):
+        route = '/v1/workspaces/image'
+        profile = {'profile': 'python'}
+        assert http(self.socket, 'POST', route, {**profile, 'rootfs': True})[0] == 400
+        assert http(self.socket, 'GET', route)[0] == 404
+        raw = {**profile, 'id': str(uuid.uuid4()), 'serverId': self.info['serverId'], 'rootfs': True}
+        assert http(self.socket, 'POST', '/v1/volumes', raw)[0] == 400
+
+        def publish(tree):
+            status, _, metadata = binary_http(self.socket, 'POST', '/v1/templates?profile=python', tree)
+            assert status == 200, metadata
+            return json.loads(metadata)['id']
+
+        def remove(generation, template):
+            expected = {'generation': generation}
+            assert http(self.socket, 'POST', route + '/delete', expected)[0] in (200, 202)
+            self.until(lambda: http(self.socket, 'GET', route)[1]['state'] == 'deleted')
+            assert http(self.socket, 'POST', route + '/forget', expected)[0] == 200
+            assert http(self.socket, 'DELETE', '/v1/templates/' + template)[0] == 200
+
+        template = publish(RootfsProbe.image())
+        options = {'templateId': template, 'rootfs': True}
+        workspace = self.ensure(route, **options)
+        generation = workspace['generation']
+        assert workspace['rootfs'] is True
+        assert http(self.socket, 'POST', route, {**profile, 'templateId': template})[0] == 409
+        assert http(self.socket, 'POST', '/v1/sessions', {**profile, 'id': str(uuid.uuid4()),
+                    'serverId': self.info['serverId'], 'volumeId': workspace['id']})[0] == 409
+        headers = {'X-Sandcrab-Workspace-Generation': generation}
+        assert binary_http(self.socket, 'PUT', route + '/files?path=note', b'client', headers)[0] == 200
+        _, first = self.command(route, generation,
+            'test ! -e /usr/bin/python3 && test ! -w /sandcrab/sb && test ! -w /sandcrab-driver && '
+            'test ! -w / && cat seed && cat note && printf changed > /opt/base', freshChild=True)
+        outcome = self.wait(first)
+        assert outcome['state'] == 'succeeded' and outcome['result']['stdout'] == 'seeded workspaceclient', outcome
+        assert self.session_wait({'id': first['sessionId']}, terminal=True)['state'] == 'expired'
+        assert not (self.workloads_group / ('session-' + first['sessionId'])).exists()
+        _, reopened = self.command(route, generation, 'cat /opt/base')
+        assert self.wait(reopened)['result']['stdout'] == 'changed'
+        self.restart()
+        assert self.ensure(route, **options)['generation'] == generation
+        assert http(self.socket, 'GET', route)[1]['rootfs'] is True
+        assert binary_http(self.socket, 'GET', route + '/files?path=note', b'', headers)[2] == b'client'
+        status, _, diff = binary_http(self.socket, 'GET', route + '/diff', b'', headers)
+        assert status == 200, diff[:100]
+        with tarfile.open(fileobj=io.BytesIO(diff)) as changes:
+            assert changes.extractfile('opt/base').read() == b'changed'
+            assert changes.extractfile('workspace/note').read() == b'client'
+            assert changes.getmember('sandcrab-driver').size == 0
+        remove(generation, template)
+        self.done('image-root-and-workspace-files-survive-idle-and-restart-without-host-tools')
+
+        for name in ['no-bash', 'sandcrab-driver']:
+            template = publish(archive([(name, tarfile.REGTYPE, b'not executable', 0o644)]))
+            workspace = self.ensure(route, templateId=template, rootfs=True)
+            _, refused = self.command(route, workspace['generation'], 'printf host-fallback')
+            result = self.wait(refused)
+            assert result['result']['executed'] is False, result
+            failed = self.session_wait({'id': refused['sessionId']}, terminal=True)
+            assert failed['state'] == 'failed', failed
+            assert failed['code'] == ('ROOTFS_UNAVAILABLE' if name == 'sandcrab-driver' else 'SESSION_UNAVAILABLE'), failed
+            assert not (self.workloads_group / ('session-' + refused['sessionId'])).exists()
+            remove(workspace['generation'], template)
+        self.done('unusable-image-and-forged-driver-refuse-execution-and-release-the-base')
 
     def measure_idle_reopen(self, route, generation, parent):
         samples = []

@@ -41,6 +41,7 @@ impl Temporary {
             template_id: request.template_id.clone(),
             clone_from: None,
             workspace_key: None,
+            rootfs: false,
             temporary: true,
         };
         let deadline = Instant::now() + Duration::from_secs(15);

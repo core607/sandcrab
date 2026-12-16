@@ -2442,7 +2442,7 @@
       },
       "post": {
         "operationId": "ensureWorkspace",
-        "description": "Create or return a workspace with the same profile and optional immutable template. Its writable layer survives idle close and restart.",
+        "description": "Create or return a workspace with the same profile, optional immutable template and rootfs mode. Its writable layer survives idle close and restart.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2460,6 +2460,11 @@
                   "templateId": {
                     "type": "string",
                     "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "rootfs": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Use templateId as the guest filesystem. Requires a template with /bin/bash and its libraries."
                   }
                 }
               }
@@ -3854,6 +3859,13 @@
           "usage": {
             "$ref": "#/components/schemas/StorageUsage"
           },
+          "rootfs": {
+            "type": "boolean"
+          },
+          "templateId": {
+            "type": ["string", "null"],
+            "pattern": "^[0-9a-f]{64}$"
+          },
           "workspaceKey": {
             "type": "string",
             "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"
@@ -5084,6 +5096,7 @@
           "code",
           "byteLimit",
           "inodeLimit",
+          "rootfs",
           "templateId"
         ],
         "properties": {
@@ -5131,6 +5144,9 @@
           },
           "inodeLimit": {
             "type": "integer"
+          },
+          "rootfs": {
+            "type": "boolean"
           },
           "templateId": {
             "type": [

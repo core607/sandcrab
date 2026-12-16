@@ -28,12 +28,14 @@ function validate(schema, args) {
   }
 }
 
-export async function bindWorkspaceTools(client, key, { profile, templateId, freshChild = false } = {}) {
+export async function bindWorkspaceTools(client, key, { profile, templateId, rootfs = false, freshChild = false } = {}) {
   if (typeof key !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(key)) throw new TypeError("Invalid workspace key");
   const route = "/v1/workspaces/" + key;
   if (typeof freshChild !== "boolean") throw new TypeError("freshChild must be a boolean");
   const plan = { profile: checkProfile(profile ?? client.defaultProfile ?? "default") };
   if (templateId !== undefined) plan.templateId = checkDigest(templateId);
+  if (typeof rootfs !== "boolean" || (rootfs && !templateId)) throw new TypeError("rootfs must be a boolean and requires templateId when enabled");
+  if (rootfs) plan.rootfs = true;
   let record = await client._requestJson("POST", route, { jsonBody: plan });
   const generation = checkUuid(record.generation, "generation");
   const until = Date.now() + 35000;
@@ -42,6 +44,9 @@ export async function bindWorkspaceTools(client, key, { profile, templateId, fre
     record = await client._requestJson("GET", route);
   }
   if (record.state !== "ready" || record.generation !== generation) throw new SandcrabError(409, "WORKSPACE_NOT_READY");
+  if ((record.rootfs ?? false) !== rootfs || (rootfs && record.templateId !== templateId)) {
+    throw new ProtocolError("Workspace image mismatch");
+  }
   const catalog = await client._requestJson("GET", "/v1/workspace-tools");
   return new WorkspaceTools(client, route, generation, catalog.tools, freshChild);
 }

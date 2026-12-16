@@ -52,6 +52,9 @@ impl Service {
             else {
                 return error(400, "INVALID_REQUEST");
             };
+            if value.get("rootfs").is_some() {
+                return error(400, "INVALID_REQUEST");
+            }
             let Ok(plan) = serde_json::from_value::<Plan>(value) else {
                 return error(400, "INVALID_REQUEST");
             };
