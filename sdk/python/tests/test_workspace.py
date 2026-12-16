@@ -1,11 +1,33 @@
+import json
 import unittest
 
 import httpx
 
-from sandcrab import AsyncSandcrabClient
+from sandcrab import AsyncSandcrabClient, ProtocolError
 
 
 class WorkspaceToolTests(unittest.IsolatedAsyncioTestCase):
+    async def test_rootfs_binding_requires_the_requested_image(self):
+        digest = "a" * 64
+        record = {"generation": "22222222-2222-4222-8222-222222222222", "state": "ready",
+                  "rootfs": True, "templateId": digest}
+
+        def serve(request):
+            if request.url.path == "/v1/info":
+                return httpx.Response(200, json={"serverId": "11111111-1111-4111-8111-111111111111"})
+            if request.url.path == "/v1/workspace-tools":
+                return httpx.Response(200, json={"tools": []})
+            self.assertEqual(json.loads(request.content), {"profile": "default", "templateId": digest, "rootfs": True})
+            return httpx.Response(200, json=record)
+
+        async with AsyncSandcrabClient(transport=httpx.MockTransport(serve), env={}) as client:
+            with self.assertRaises(ValueError):
+                await client.workspace_tools("image", rootfs=True)
+            await client.workspace_tools("image", rootfs=True, template_id=digest)
+            record["rootfs"] = False
+            with self.assertRaises(ProtocolError):
+                await client.workspace_tools("image", rootfs=True, template_id=digest)
+
     async def test_lost_command_reply_never_submits_again(self):
         epoch = "11111111-1111-4111-8111-111111111111"
         generation = "22222222-2222-4222-8222-222222222222"

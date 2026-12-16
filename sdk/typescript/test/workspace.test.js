@@ -2,7 +2,26 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import test from "node:test";
 
-import { SandcrabClient } from "../src/index.js";
+import { ProtocolError, SandcrabClient } from "../src/index.js";
+
+test("workspace image binding requires the requested template and rootfs mode", async () => {
+  const options = { templateId: "a".repeat(64), rootfs: true };
+  const record = { generation: "22222222-2222-4222-8222-222222222222", state: "ready", ...options };
+  const client = new SandcrabClient({ endpoint: "http://127.0.0.1:9011", token: "d".repeat(64) });
+  client._requestJson = async (method, url, request) => {
+    if (url === "/v1/workspace-tools") return { tools: [] };
+    assert.deepEqual(request.jsonBody, { profile: "default", ...options });
+    return record;
+  };
+  try {
+    await assert.rejects(client.workspaceTools("image", { rootfs: true }), TypeError);
+    await client.workspaceTools("image", options);
+    record.templateId = "b".repeat(64);
+    await assert.rejects(client.workspaceTools("image", options), ProtocolError);
+  } finally {
+    client.close();
+  }
+});
 
 test("workspace tool reports a lost command reply without replay", async () => {
   const serverId = "11111111-1111-4111-8111-111111111111";

@@ -35,7 +35,8 @@ class RootfsProbe(OverlayProbe):
         self.receipt['scope'] = 'Native template rootfs and file authority; minimal synthetic environment, no density measurement'
         self.receipt['probeSha256'] = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 
-    def image(self):
+    @staticmethod
+    def image():
         files = {}
         for program in ['/bin/bash', '/bin/mv', '/bin/cat', '/usr/bin/env']:
             sources = [program, *re.findall(r'(/[^\s()]+)', call('ldd', program).stdout)]

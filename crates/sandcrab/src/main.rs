@@ -664,6 +664,7 @@ fn volume(args: &[String], connection: &Connection, env: &Env) -> io::Result<i32
             clone_from: options.get("--clone-from").map(|s| s.to_string()),
             workspace_key: None,
             template_id: None,
+            rootfs: false,
             temporary: false,
             byte_limit,
             inode_limit,

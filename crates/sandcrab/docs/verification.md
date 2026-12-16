@@ -16,7 +16,7 @@ Run on a disposable root Linux/systemd host with the workload tools prepared by
 together. Fixtures own bounded slices, services, storage and credentials.
 `SANDCRAB_PROBE_ROOT` selects a protected root-owned parent on an overlay-capable
 filesystem, default `/var/lib`; container fixtures need a data volume for it.
-XFS suites need `xfsprogs`, plain-storage needs `mkfs.ext4`, rootfs needs `ldd`,
+XFS suites need `xfsprogs`, plain-storage needs `mkfs.ext4`, rootfs and workspaces need `ldd`,
 and egress needs OpenSSL. The fault controller uses kernel fork/exec/exit stops
 only on its fixture's daemon; it is absent from the installed service.
 

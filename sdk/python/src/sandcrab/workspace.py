@@ -47,7 +47,7 @@ class WorkspaceTools:
 
     @classmethod
     async def bind(cls, client: AsyncSandcrabClient, key: str, profile: str | None = None, *,
-                   template_id: str | None = None, fresh_child: bool = False) -> WorkspaceTools:
+                   template_id: str | None = None, rootfs: bool = False, fresh_child: bool = False) -> WorkspaceTools:
         if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", key):
             raise ValueError("Invalid workspace key")
         route = "/v1/workspaces/" + key
@@ -56,6 +56,10 @@ class WorkspaceTools:
         plan = {"profile": check_profile(profile or client.default_profile or "default")}
         if template_id is not None:
             plan["templateId"] = check_digest(template_id, "template ID")
+        if type(rootfs) is not bool or (rootfs and template_id is None):
+            raise ValueError("rootfs must be a boolean and requires template_id when enabled")
+        if rootfs:
+            plan["rootfs"] = True
         info = await client._request_json("POST", route, json_body=plan)
         generation = check_uuid(info["generation"], "generation")
         until = time.monotonic() + 35
@@ -64,6 +68,8 @@ class WorkspaceTools:
             info = await client._request_json("GET", route)
         if info["generation"] != generation or info["state"] != "ready":
             raise SandcrabError(409, "WORKSPACE_NOT_READY")
+        if info.get("rootfs", False) is not rootfs or (rootfs and info.get("templateId") != template_id):
+            raise ProtocolError("Workspace image mismatch")
         catalog = await client._request_json("GET", "/v1/workspace-tools")
         return cls(client, route, generation, catalog["tools"], fresh_child=fresh_child)
 
@@ -268,13 +274,13 @@ class SyncWorkspaceTools:
 
 @contextmanager
 def open_workspace_tools(key: str, *, profile: str | None = None, template_id: str | None = None,
-                         fresh_child: bool = False, **connection):
+                         rootfs: bool = False, fresh_child: bool = False, **connection):
     """Bind the same tools in a synchronous application, including a stdio MCP server."""
     from .client import AsyncSandcrabClient
     with asyncio.Runner() as runner:
         client = AsyncSandcrabClient(**connection)
         try:
-            tools = runner.run(WorkspaceTools.bind(client, key, profile, template_id=template_id, fresh_child=fresh_child))
+            tools = runner.run(WorkspaceTools.bind(client, key, profile, template_id=template_id, rootfs=rootfs, fresh_child=fresh_child))
             yield SyncWorkspaceTools(tools, runner)
         finally:
             runner.run(client.close())

@@ -60,8 +60,11 @@ development dependencies.
 On a service advertising `workspaces`, authorize the user and choose their
 workspace key in the application. Use the same key to resume its files later.
 Pass `{ templateId: base.id, freshChild: true }` to use an imported template
-and a clean shell for each command. The application can download a verified
-changeset with `await tools.checkpoint()`.
+and a clean shell for each command. Add `rootfs: true` to run the template's
+programs instead of the profile's tools. The image must supply Bash and its
+libraries. Reopen with the same template and mode. File tools stay under
+`/workspace`. The application can download a verified changeset for the
+full image with `await tools.checkpoint()`.
 
 ```ts
 import { SandcrabClient } from "sandcrab";
