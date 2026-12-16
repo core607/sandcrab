@@ -7,6 +7,12 @@ description: Use when preparing a push or pull request, or assessing delivery re
 
 Confirm the repository, branch and worktree state, fetch the live base when needed, and inspect the complete outgoing diff, including untracked files. Reinspect after integrating another change.
 
+## Split by observable outcome
+
+Before parallel work, name the issue, branch base, owner, changed surface and acceptance check for each PR. Keep one behavior and its tests together. Inspect the actual merge base again after rebasing or integrating a dependency. For a provider change, follow [product review](../product-review/SKILL.md) and [acceptance](../acceptance/SKILL.md).
+
+Run `python3 scripts/check_pr_size.py origin/main --cached` before committing and `python3 scripts/check_pr_size.py origin/main HEAD` before pushing. Substitute the fetched target for stacked branches. Above 500 review lines or 25 files, split independent work or explain the shared failure mode in the PR. More than 1,000 review lines fails. Count both additions and deletions, one line for a removed file, and only the file count for binary files and the specified package locks.
+
 ## Select evidence
 
 [Repository checks](../../../.github/workflows/repository-checks.yml) own document, skill and generation verification. Run its commands for changes to those surfaces; regenerate stubs before checking skill metadata changes.

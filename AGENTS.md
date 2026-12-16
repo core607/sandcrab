@@ -4,6 +4,12 @@ Sandcrab is an independently released Linux sandbox service. This repository own
 
 The [provider decision](notes/implemented/2026-11-02-sandcrab-lightweight-service.md) owns installation, runtime and measurement trade-offs; read it when changing those boundaries.
 
+## Arrival
+
+- Use the [provider review](.agents/skills/product-review/SKILL.md) for behavior, authority and architecture changes. Sandcrab issues, decisions and evidence live in this repository, independently of downstream adoption.
+- Split large assignments before delegation using [pre-push checks](.agents/skills/pre-push-checks/SKILL.md). Each PR has one observable outcome, an owner, an issue or assigned scope and a verification path.
+- Use [acceptance](.agents/skills/acceptance/SKILL.md) for behavior changes and [deployment](.agents/skills/deployment/SKILL.md) for releases. A skipped check provides no evidence.
+
 ## Working boundaries
 
 - Implement only an assigned, settled task; `notes/proposed/` records designs awaiting implementation and is not evidence of shipped behavior.
@@ -58,6 +64,10 @@ The [pre-push workflow](.agents/skills/pre-push-checks/SKILL.md) selects evidenc
 
 | Skill | Purpose |
 |---|---|
+| [acceptance](.agents/skills/acceptance/SKILL.md) | Verify observable behavior with isolated fixtures |
+| [deployment](.agents/skills/deployment/SKILL.md) | Release, downstream checks and rollback |
+| [find-simplifications](.agents/skills/find-simplifications/SKILL.md) | Identify removable complexity |
+| [product-review](.agents/skills/product-review/SKILL.md) | Review caller, provider and guest boundaries |
 | [maintain-notes](.agents/skills/maintain-notes/SKILL.md) | Classify and maintain decisions |
 | [prose-standard](.agents/skills/prose-standard/SKILL.md) | Write and audit repository prose |
 | [review](.agents/skills/review/SKILL.md) | Review correctness, lifecycle, authority and evidence |
