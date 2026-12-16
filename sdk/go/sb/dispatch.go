@@ -64,12 +64,12 @@ func (r *Registry) Serve(ctx context.Context, argv []string, in io.Reader, out i
 	if !ok || b.tool.Host {
 		return errors.New("unknown guest command")
 	}
-	raw, err := io.ReadAll(io.LimitReader(in, 256<<10+1))
+	raw, err := io.ReadAll(io.LimitReader(in, maxPayload+1))
 	if err != nil {
 		return err
 	}
-	if len(raw) > 256<<10 {
-		return errors.New("arguments exceed 256 KiB")
+	if len(raw) > maxPayload {
+		return errors.New("arguments exceed 64 KiB")
 	}
 	reply, err := b.run(ctx, raw, nil)
 	if err != nil {

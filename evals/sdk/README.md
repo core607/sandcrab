@@ -1,5 +1,11 @@
 # Published SDK conformance
 
+The [Go consumer](../../sdk/go/example/native_test.go) uses a separate module
+against the candidate checkout. [Evaluation preflight](../../.github/workflows/evals.yml)
+runs it as an unprivileged client in a [disposable fixture](go_native.py)
+and verifies that no session or run remains. The [Go SDK workflow](../../.github/workflows/go-sdk.yml)
+runs the guest program with the native launcher.
+
 [Native SDK quickstarts](native_quickstart.py) replay the Python and TypeScript
 READMEs in empty projects against the installed service. Pass an SDK README to
 exercise its registry install, or add `--package FILE` for a candidate wheel or

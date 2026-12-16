@@ -26,7 +26,8 @@ It cancels a failed command and retains its result for inspection. The
 [Python SDK](../../sdk/python/README.md#caller-owned-host-calls) and
 [TypeScript SDK](../../sdk/typescript/README.md#caller-owned-host-calls) package this
 observation, digest verification, ledger deduplication and failure-cancellation loop as
-`HostCallDispatcher`.
+`HostCallDispatcher`. The [Go dispatcher](../../sdk/go/README.md#use-the-native-unix-client)
+observes a single run over the Unix socket and leaves cancellation to the caller.
 
 ## CLI
 

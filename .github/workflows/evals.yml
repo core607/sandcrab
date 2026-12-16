@@ -97,6 +97,16 @@ jobs:
             --python /var/lib/sandcrab-evals/sdk-python/bin/python --java "$JAVA_HOME/bin/java" \
             --jvm-libs evals/sdk/jvm/build/install/sandcrab-sdk-conformance/lib \
             --output /var/lib/sandcrab-evals/conformance
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        if: inputs.evidence_mode != 'model'
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Verify Go session commands and caller-owned host calls
+        if: inputs.evidence_mode != 'model'
+        run: |
+          go -C sdk/go/example test -c -o "$RUNNER_TEMP/go-consumer" .
+          sudo python3 evals/sdk/go_native.py build/bin/sandcrab /var/lib/sandcrab-evals/tools "$RUNNER_TEMP/go-consumer"
       - name: Check independent grading and adversarial interference on the native service
         run: |
           sudo python3 evals/integrity.py --binary build/bin/sandcrab \
