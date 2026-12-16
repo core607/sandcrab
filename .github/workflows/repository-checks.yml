@@ -17,5 +17,3 @@ jobs:
       - run: python3 scripts/sync-claude-skills.py --check
       - run: python3 scripts/repo_check.py
       - run: python3 -m unittest discover -s scripts -p test_repo_check.py -v
-      - name: Check optional toolbox discovery and packaging
-        run: python3 -m unittest discover -s toolbox -p 'test_*.py' -v

@@ -177,7 +177,7 @@ python3 examples/sandcrab-batch.py first.py second.py
 | HTTP contract | [OpenAPI](crates/sandcrab/openapi.json) |
 | Installation, upgrades and containers | [Installation guide](crates/sandcrab/install/README.md) |
 | Development on macOS or Windows | [Developer hosts](crates/sandcrab/docs/developer-hosts.md) |
-| Optional guest commands | [Python toolbox](toolbox/README.md) for caller-selected functions and command help |
+| Guest commands | [Native `sb`](crates/sandcrab/docs/sb.md) for command discovery, local programs and host calls |
 | SDKs | [Go](sdk/go/README.md), [Python](sdk/python/README.md), [TypeScript](sdk/typescript/README.md) |
 | OpenSandbox clients | [OpenSandbox adapter](crates/sandcrab/opensandbox.md) and [same-host Docker comparison](benchmarks/density/opensandbox/README.md#l9-measurement) |
 | Trust and isolation boundaries | [Threat model](THREAT-MODEL.md) |
