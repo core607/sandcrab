@@ -107,6 +107,16 @@ Layer order, execution identity and deletion semantics belong to immutable ident
 active and uncertain users retain pins. Expected identities and receipts reconcile
 lost publication replies without replaying effects.
 
+Image resolution and builds belong to an optional
+[operator client](../../sdk/go/cmd/sandcrab-image/README.md). Accepting registry
+credentials or build contexts in the service would give its privileged process
+new network, file and execution authority. Importing a merged tree loses image
+configuration and layer history but preserves the existing template identity
+and profile controls. Keep reusable tools in separate trees so replacing a
+base image does not require rebuilding them. The
+[image acceptance workflow](../../.github/workflows/image-templates.yml)
+checks publication and private session writes.
+
 The [matched preparation comparison](../../evidence/sandcrab-preparation-reuse-2026-11-09/summary.json)
 supports sharing immutable dependencies and avoiding repeated imports. It also
 retains writable copy-up costs; reader savings are not a general improvement for

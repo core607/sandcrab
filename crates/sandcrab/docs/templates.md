@@ -52,6 +52,10 @@ neither contacts an image registry. Supply a merged, unpacked root tree for
 `--directory`; use the explicit [layer format](#deletion-layers) for tar deletion
 markers. Coordinate source writers before packaging it.
 
+The optional [operator image helper](../../../sdk/go/cmd/sandcrab-image/README.md)
+prepares Docker and registry images or a trusted local Dockerfile for native import.
+It can also export a plain tar on a separate preparation host.
+
 Set `templateId` on `POST /v1/sessions`, or use `session open --template`.
 It is mutually exclusive with `volumeId` and requires the template's execution
 UID/GID to match the selected profile. Named contexts share the parent's view;
