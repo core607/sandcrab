@@ -142,6 +142,8 @@ pub struct Profile {
     pub network: crate::egress::policy::Policy,
     #[serde(default)]
     pub host_calls: bool,
+    #[serde(default)]
+    pub reduce_host_metadata: bool,
     #[serde(default = "transfer_bytes")]
     pub transfer_bytes: u64,
     #[serde(skip)]
@@ -517,12 +519,13 @@ mod tests {
         let config = Config::parse(EXAMPLE).unwrap();
         assert!(config.profiles.contains_key("python"));
         assert!(!config.profiles["python"].network.enabled());
+        assert!(!config.profiles["python"].reduce_host_metadata);
     }
     #[test]
     fn requested_resources_preserve_operator_mounts_identity_and_hard_caps() {
         let config = Config::parse(&EXAMPLE.replace(
             "cpu_quota_percent = 50",
-            "cpu_quota_percent = 50\ncpu_weight = 10",
+            "cpu_quota_percent = 50\ncpu_weight = 10\nreduce_host_metadata = true",
         ))
         .unwrap();
         let profile = &config.profiles["python"];
@@ -535,6 +538,7 @@ mod tests {
         assert_eq!(limited.memory_bytes, 32 * 1024 * 1024);
         assert_eq!(limited.cpu_quota_percent, 25);
         assert_eq!(limited.cpu_weight, 10);
+        assert!(limited.reduce_host_metadata);
         assert_eq!(limited.exec_user, profile.exec_user);
         assert_eq!(limited.read_only, profile.read_only);
         assert_eq!(limited.tasks_max, profile.tasks_max);

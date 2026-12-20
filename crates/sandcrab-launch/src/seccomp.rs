@@ -22,6 +22,10 @@ impl Seccomp {
         Self::from_program(WORKLOAD_FILTER)
     }
 
+    pub fn for_reduced_metadata() -> Result<Self, Error> {
+        Self::from_program(REDUCED_METADATA_FILTER)
+    }
+
     /// Only the authenticated, fixed overlay exporter may clone its mount.
     pub fn for_overlay_export() -> Result<Self, Error> {
         Self::from_program(OVERLAY_EXPORT_FILTER)

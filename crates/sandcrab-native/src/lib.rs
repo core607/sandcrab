@@ -26,5 +26,6 @@ pub struct Record {
     pub workspace: PathBuf,
     pub rootfs: Option<PathBuf>,
     pub host_calls: bool,
+    pub reduce_host_metadata: bool,
     pub network: bool,
 }

@@ -51,6 +51,7 @@ timeout_millis = 30000
 session_ttl_millis = 60000
 output_limit_bytes = 65536
 transfer_bytes = 33554432
+# reduce_host_metadata = true  # Empty /proc and deny uname and sysinfo. See docs/installation.md.
 network = "none"
 # Optional exact DNS names for CONNECT/SOCKS5 egress; see docs/network.md.
 # network = { allow = ["pypi.org", "files.pythonhosted.org"] }

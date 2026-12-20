@@ -3062,6 +3062,7 @@
                 "sessionTtlMillis",
                 "transferBytes",
                 "hostCalls",
+                "reduceHostMetadata",
                 "hardWorkspaceQuota",
                 "memoryBytes",
                 "minimumMemoryBytes",
@@ -3114,12 +3115,15 @@
                   "minimum": 1024,
                   "maximum": 1073741824
                 },
+                "reduceHostMetadata": {
+                  "type": "boolean"
+                },
                 "hardWorkspaceQuota": {
                   "type": "boolean"
                 },
                 "hostCalls": {
                   "type": "boolean",
-                  "description": "Operator opt-in for opaque host calls; default false."
+                  "description": "Opaque calls by operator opt-in."
                 },
                 "memoryBytes": {
                   "type": "integer",

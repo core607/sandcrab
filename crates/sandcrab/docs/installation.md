@@ -48,6 +48,20 @@ setns, namespace flags in clone/unshare, ptrace and nondefault personality chang
 Unix socketpairs, ordinary processes and threads, and personality queries remain
 available. `clone3` returns `ENOSYS` so runtimes can use `clone`.
 
+Set `reduce_host_metadata = true` in a profile to give finite runs and shells
+an empty, read-only `/proc` and deny `uname` and `sysinfo` with `EPERM`. This
+removes the kernel release, host memory totals and CPU details from those
+interfaces. Failure to install the mount or filter prevents guest execution.
+The default is false. [Service info](http.md) reports `reduceHostMetadata` for
+each profile. Clients can select any configured profile, so enable it on every
+profile available to callers who need this restriction.
+
+Check workload compatibility before enabling it. Tools that depend on procfs
+or kernel identity can fail, including `ps`, Bash process substitution via
+`/dev/fd` and some Python imports such as `uuid` on CPython 3.12. The policy
+does not virtualize the host. CPU instructions, affinity, clocks, filesystem
+capacity and operator-provided mounts can still disclose host information.
+
 Workload processes use the profile's execution UID and primary GID with empty
 supplementary groups and capability sets. The launcher sets `no_new_privs` before
 dropping identity. The guest cannot open its cgroup controls for writing or raise

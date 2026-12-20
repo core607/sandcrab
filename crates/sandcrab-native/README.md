@@ -18,7 +18,8 @@ For each launch the daemon verifies the protected plugin path and starts
 `sandcrab-native launch-v1 RECORD` directly in the workload cgroup. The daemon
 owns the workspace, limits, admission, network lease and records. The
 [JSON record](src/lib.rs) fixes their paths and the parent PID, the execution
-identity, command or shell, rootfs, network and host-call settings. The settings
+identity, command or shell, rootfs, network, host-call and
+[host metadata](../sandcrab/docs/installation.md) settings. The settings
 file supplies the [mount policy](../sandcrab-launch/src/lib.rs). Each file must
 be a root-owned regular file of at most 65,536 bytes with one link and protected
 ancestors. The plugin rejects symlinks, writable grants to other accounts,

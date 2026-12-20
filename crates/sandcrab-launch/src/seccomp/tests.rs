@@ -208,6 +208,37 @@ fn workloads_deny_kernel_admin_calls_on_both_x86_64_and_aarch64() {
 }
 
 #[test]
+fn reduced_metadata_only_adds_uname_and_sysinfo_denials() {
+    for (regular, reduced, arch, calls) in [
+        (
+            X86_64_WORKLOAD_FILTER,
+            X86_64_REDUCED_METADATA_FILTER,
+            0xc000_003e,
+            [63, 99],
+        ),
+        (
+            AARCH64_WORKLOAD_FILTER,
+            AARCH64_REDUCED_METADATA_FILTER,
+            0xc000_00b7,
+            [160, 179],
+        ),
+    ] {
+        for nr in 0..=512 {
+            for arg in [0, 1, u64::MAX] {
+                let default = action(regular, nr, arch, arg);
+                let expected = if calls.contains(&nr) {
+                    assert_eq!(default, 0x7fff_0000);
+                    0x0005_0001
+                } else {
+                    default
+                };
+                assert_eq!(action(reduced, nr, arch, arg), expected);
+            }
+        }
+    }
+}
+
+#[test]
 fn only_the_fixed_overlay_exporter_can_clone_its_mount() {
     assert_eq!(u64::from(rustix::fs::OFlags::CLOEXEC.bits()) | 1, 0x80001);
     let dirfd = (-100i64) as u64;

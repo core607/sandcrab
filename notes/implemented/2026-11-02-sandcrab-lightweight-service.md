@@ -74,6 +74,12 @@ compat ABIs; trusted overlay-export exceptions belong to a fixed helper, not
 arbitrary workloads. Helper compatibility cannot weaken or defer installation of a
 filter.
 
+Metadata reduction belongs to the operator profile. A guest launcher cannot
+protect information that other programs read directly. Masking procfs and
+denying the two system queries together avoids a privileged emulation service.
+It breaks utilities that expect those interfaces, so the [installation guide](../../crates/sandcrab/docs/installation.md)
+keeps this opt-in. The namespace conformance probe checks both launch paths.
+
 Operator profiles bound identities, mounts, networking and resources. Unix peers
 and loopback tokens authenticate callers; guest fields and caller labels cannot
 grant stronger authority. The [threat model](../../THREAT-MODEL.md) owns shared-kernel
