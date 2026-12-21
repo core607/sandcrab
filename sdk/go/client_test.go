@@ -174,3 +174,13 @@ func TestRecordIdentity(t *testing.T) {
 		t.Fatal("accepted stale epoch")
 	}
 }
+
+func TestInfoCapabilities(t *testing.T) {
+	c := fixture(t, func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, `{"apiVersion":1,"serverId":"%s","capabilities":["runs","volumes"]}`, server)
+	})
+	info, err := c.Info(t.Context())
+	if err != nil || strings.Join(info.Capabilities, ",") != "runs,volumes" {
+		t.Fatal(info, err)
+	}
+}

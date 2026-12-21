@@ -117,11 +117,13 @@ func (c *Client) do(ctx context.Context, path string, body, out any) error {
 }
 
 type Info struct {
-	APIVersion     int    `json:"apiVersion"`
-	ServerID       string `json:"serverId"`
-	ReleaseVersion string `json:"releaseVersion"`
+	Capabilities   []string `json:"capabilities"`
+	APIVersion     int      `json:"apiVersion"`
+	ServerID       string   `json:"serverId"`
+	ReleaseVersion string   `json:"releaseVersion"`
 	Profiles       map[string]struct {
-		HostCalls bool `json:"hostCalls"`
+		HostCalls          bool `json:"hostCalls"`
+		ReduceHostMetadata bool `json:"reduceHostMetadata"`
 	} `json:"profiles"`
 }
 
