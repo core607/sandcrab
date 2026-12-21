@@ -107,6 +107,8 @@ jobs:
         run: |
           go -C sdk/go/example test -c -o "$RUNNER_TEMP/go-consumer" .
           sudo python3 evals/sdk/go_native.py build/bin/sandcrab /var/lib/sandcrab-evals/tools "$RUNNER_TEMP/go-consumer"
+          go -C sdk/go build -o "$RUNNER_TEMP/sandcrab-link" ./cmd/sandcrab-link
+          sudo python3 evals/sdk/go_pair.py build/bin/sandcrab /var/lib/sandcrab-evals/tools "$RUNNER_TEMP/go-consumer" "$RUNNER_TEMP/sandcrab-link"
       - name: Check independent grading and adversarial interference on the native service
         run: |
           sudo python3 evals/integrity.py --binary build/bin/sandcrab \
