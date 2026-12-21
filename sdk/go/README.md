@@ -6,6 +6,9 @@ After publication, run `go get github.com/core607/sandcrab/sdk/go@v0.5.0` in you
 for the matching service release. In a source checkout, the
 [standalone example](example/go.mod) uses a local module replacement.
 
+For a dedicated remote installation, the optional Linux
+[private link](cmd/sandcrab-link/README.md) presents the same Unix API on the caller's host.
+
 ## Build one guest executable
 
 From `sdk/go/example` run the following commands.

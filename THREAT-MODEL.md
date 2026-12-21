@@ -12,6 +12,13 @@ protection from kernel vulnerabilities are outside this boundary.
 
 ## Who controls a sandbox
 
+The optional [private link](sdk/go/cmd/sandcrab-link/README.md) delegates the
+entire Unix client's authority to one authenticated peer. Both relays, their
+hosts, credential holders and that caller must be trusted for the entire
+installation. Keep each pair on a private path with dedicated storage and
+credentials. Stopping the node relay revokes transport access. Already accepted
+operations may still complete.
+
 On the Unix socket the daemon checks the kernel-reported peer UID against the
 configured client UID. Filesystem permissions also control access to the socket.
 The optional TCP listener accepts literal loopback connections and checks a

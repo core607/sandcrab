@@ -36,6 +36,13 @@ jobs:
           test "$(echo '{}' | "$RUNNER_TEMP/tools" games)" = '{"limit":10}'
           test "$(echo '{}' | "$RUNNER_TEMP/tools" 'status show')" = ready
 
+      - name: Exercise the paired link with a root-owned Unix peer
+        shell: bash
+        run: |
+          go test -race -c -o "$RUNNER_TEMP/link-check" ./cmd/sandcrab-link
+          sudo "$RUNNER_TEMP/link-check" -test.run '^TestPair$' -test.v | tee "$RUNNER_TEMP/link.log"
+          grep -q '^--- PASS: TestPair ' "$RUNNER_TEMP/link.log"
+
       - name: Run the guest example through the native launcher
         working-directory: .
         run: |
