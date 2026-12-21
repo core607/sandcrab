@@ -16,14 +16,16 @@ application before choosing any workspace, profile or command.
 2. Pair the relay certificates over an authenticated channel. Limit ingress to
    the paired host. Bind only on a private path. Use separate keys and sockets
    for each installation. Never expose the control API to the public Internet.
-3. Give the caller's local relay socket to the ordinary client. Check the
+3. Give the caller's local relay socket to Go's `sandcrab.NewClient`. The
+   Rust CLI requires a root-owned socket and root peer, so keep using it
+   directly on the execution host. Check the
    returned server ID, release and configured profile. Exercise a disposable
    command, a cancellation and a [Host Call](crates/sandcrab/host-calls.md)
    if enabled. A heartbeat proves reachability. Actual admission can still
    fail on capacity, storage or policy.
 
 Set `reduce_host_metadata = true` for profiles that can tolerate an empty
-read-only procfs and denied `uname` and `sysinfo`. Check every required
+read-only `/proc` and denied `uname` and `sysinfo`. Check every required
 guest tool before enabling it. See [profile compatibility](crates/sandcrab/docs/installation.md).
 
 ## Add a second node
@@ -40,14 +42,17 @@ the same protected binding directory. A draining node accepts its existing
 keys until the caller quiesces them. A missing bound node leaves unsaved
 changes unknown. Never redirect those writes to another installation.
 
-Before a run, [seed its template](sdk/go/README.md#seed-a-selected-node)
+Before opening a template-backed session or workspace,
+[seed its template](sdk/go/README.md#seed-a-selected-node)
 on the chosen installation. Match execution UID and GID when sharing a
 normalized tree ID. Preserve the expected ID check on every upload.
 
 ## Recover or withdraw
 
 - Record the authorized operation, binding, epoch, generation and request ID
-  before submission. After a disconnect query the original node with the
+  before submission. For a [workspace command](crates/sandcrab/docs/workspaces.md)
+  keep the exact request including `submissionWindow` in protected caller
+  storage if reconciliation will require it. After a disconnect query the original node with the
   original ID. A new epoch or a missing record cannot establish that a
   side effect did not happen. Reconcile files and business receipts first.
 - Keep application effects idempotent across restarts. A dispatcher can
@@ -83,12 +88,13 @@ two active sandboxes, no guest network and reduced host metadata.
 | New shell, median of four serial runs | 33 | 440 |
 | Four concurrent requests, elapsed including cleanup | 93 | 711 |
 
-Each run submitted a new shell to print a constant, polled every 20 ms
-until completion and checked stdout. Serial times exclude forgetting the
+Each run submitted a new shell to print a constant, waited 20 ms after
+each pending result and checked stdout. Serial times exclude forgetting the
 result. Daemons had already served requests. This measures process startup
 and the forwarded path, without a cold machine boot or a direct network
-baseline. After functional tests the idle daemon cgroups accounted for
-roughly 0.6 to 1.0 MiB each and relay cgroups for 2.9 to 3.6 MiB each.
+baseline. Before timing, idle daemon cgroups accounted for roughly 0.6 to
+1.0 MiB each and relay cgroups for 2.9 to 3.6 MiB each. A second snapshot
+after the burst showed 5.9 to 6.4 MiB per relay.
 These are small samples of cgroup memory and latency, unsuitable for sizing
 a fleet or estimating maximum throughput.
 
