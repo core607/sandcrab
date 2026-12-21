@@ -72,6 +72,10 @@ func (c *Client) request(ctx context.Context, path string, body any) (*http.Resp
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	return c.roundTrip(req)
+}
+
+func (c *Client) roundTrip(req *http.Request) (*http.Response, error) {
 	// A single round trip with a fresh connection avoids redirects and replay.
 	res, err := c.transport.RoundTrip(req)
 	if err != nil {

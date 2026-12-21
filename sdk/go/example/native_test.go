@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -42,13 +44,31 @@ func TestNative(t *testing.T) {
 		t.Fatalf("finite result %+v", finite.Result)
 	}
 	check(c.ForgetRun(ctx, finite.Ref))
+	tree := os.Getenv("SANDCRAB_GO_TEST_TREE")
+	precondition := ""
+	if tree != "" {
+		f, err := os.Open(os.Getenv("SANDCRAB_GO_TEST_TAR"))
+		check(err)
+		defer f.Close()
+		stat, err := f.Stat()
+		check(err)
+		wrong := strings.Repeat("0", 64)
+		err = c.EnsureTemplate(ctx, "python", wrong, f, stat.Size())
+		if api, ok := errors.AsType[*sc.APIError](err); !ok || api.Status != 409 || api.Code != "TEMPLATE_ID_MISMATCH" {
+			t.Fatalf("wrong tree accepted or unexpected rejection: %v", err)
+		}
+		check(c.EnsureTemplate(ctx, "python", tree, f, stat.Size()))
+		check(c.EnsureTemplate(ctx, "python", tree, strings.NewReader(""), stat.Size()))
+		precondition = "test \"$(cat hello.txt)\" = check && "
+	}
 	session, err := c.OpenSession(ctx, sc.SessionRequest{
-		Ref: sc.Ref{ID: "ab0bd2b1-7c65-4e51-99c6-60982d019930", ServerID: info.ServerID}, Profile: "python",
+		TemplateID: tree,
+		Ref:        sc.Ref{ID: "ab0bd2b1-7c65-4e51-99c6-60982d019930", ServerID: info.ServerID}, Profile: "python",
 	})
 	check(err)
 	run, err := c.Exec(ctx, session.Ref, sc.Command{
 		ID:      "1b10c6b0-c025-4c94-8f93-6784a18b58d8",
-		Command: `printf '%s' '{"command":"answer","args":{}}' | sandcrab call -`,
+		Command: precondition + `printf '%s' '{"command":"answer","args":{}}' | sandcrab call -`,
 		Limits:  sc.Limits{KeepResult: true},
 	})
 	check(err)
