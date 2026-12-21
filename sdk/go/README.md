@@ -2,7 +2,7 @@
 
 The module uses the Go 1.27 standard library. Import
 `github.com/core607/sandcrab/sdk/go/sb` for [version 1 command registration](../../crates/sandcrab/docs/sb.md).
-After publication, run `go get github.com/core607/sandcrab/sdk/go@v0.5.0` in your Go module
+After publication, run `go get github.com/core607/sandcrab/sdk/go@v0.6.0` in your Go module
 for the matching service release. In a source checkout, the
 [standalone example](example/go.mod) uses a local module replacement.
 
@@ -92,3 +92,8 @@ import checks the expected ID before publication. After an ambiguous result,
 query `client.HasTemplate(ctx, treeID)` on the same node. Presence neither
 reserves storage nor grants permission to run code. Open the session with
 that ID and the intended profile and check the result.
+
+The normalized ID includes the execution UID and GID. For a common ID,
+provision matching execution identities on all target nodes. Otherwise
+record a trusted ID for each target identity. On a mismatch stop the
+transfer and check the profile. Never retry without the expected ID.
