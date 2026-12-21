@@ -85,7 +85,12 @@ fn launch(path: &Path) -> io::Result<()> {
     let binary = std::env::current_exe()?.canonicalize()?;
     let sb = sandcrab_launch::guest_program(&binary, "sb").map_err(io::Error::other)?;
     let bwrap = sandcrab_launch::verify_bundled_bwrap(&binary).map_err(io::Error::other)?;
-    let seccomp = sandcrab_launch::Seccomp::new().map_err(io::Error::other)?;
+    let seccomp = if record.reduce_host_metadata {
+        sandcrab_launch::Seccomp::for_reduced_metadata()
+    } else {
+        sandcrab_launch::Seccomp::new()
+    }
+    .map_err(io::Error::other)?;
     let policy: Value = sandcrab_core::parse(&launch_file(&record.settings)?)
         .map_err(|_| io::Error::other("Invalid policy JSON"))?;
     sandcrab_launch::enter_bootstrap(&record.root).map_err(io::Error::other)?;
@@ -171,6 +176,23 @@ fn launch(path: &Path) -> io::Result<()> {
     }
     mounts.extend(["--chdir".into(), "/workspace".into()]);
     args.splice(separator..separator, mounts);
+    if record.reduce_host_metadata {
+        // Resolve the root remount before adding another. Search only the
+        // trusted setup prefix, never the caller's literal command.
+        let proc = args[..separator]
+            .windows(2)
+            .position(|pair| pair == ["--proc", "/proc"])
+            .ok_or_else(|| io::Error::other("Missing workload procfs mount"))?;
+        let mask = [
+            "--size",
+            "4096",
+            "--tmpfs",
+            "/proc",
+            "--remount-ro",
+            "/proc",
+        ];
+        args.splice(proc..proc + 2, mask.map(String::from));
+    }
     let path = if record.rootfs.is_some() {
         "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin".into()
     } else {

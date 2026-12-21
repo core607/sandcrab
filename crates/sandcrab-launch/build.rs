@@ -15,6 +15,8 @@ struct ArchSpec {
     audit_arch: u32,
     socket: i64,
     io_uring: [i64; 3],
+    uname: i64,
+    sysinfo: i64,
     denied: &'static [i64],
     open_tree: i64,
     clone: i64,
@@ -28,6 +30,8 @@ const X86_64: ArchSpec = ArchSpec {
     target: TargetArch::x86_64,
     audit_arch: 0xc000_003e,
     socket: 41,
+    uname: 63,
+    sysinfo: 99,
     io_uring: [425, 426, 427],
     // Native x86-64 syscall numbers, including old and new mount entry points.
     denied: &[
@@ -53,6 +57,8 @@ const AARCH64: ArchSpec = ArchSpec {
     target: TargetArch::aarch64,
     audit_arch: 0xc000_00b7,
     socket: 198,
+    uname: 160,
+    sysinfo: 179,
     io_uring: [425, 426, 427],
     // Native Linux AArch64 (asm-generic/unistd.h) syscall numbers.
     denied: &[
@@ -125,6 +131,17 @@ fn main() {
             workload_rules(spec, false),
             true,
         );
+        let mut reduced = workload_rules(spec, false);
+        reduced.insert(spec.uname, vec![]);
+        reduced.insert(spec.sysinfo, vec![]);
+        emit(
+            &mut source,
+            attr,
+            &format!("{}_REDUCED_METADATA_FILTER", spec.prefix),
+            spec,
+            reduced,
+            true,
+        );
         emit(
             &mut source,
             attr,
@@ -137,6 +154,7 @@ fn main() {
     for kind in [
         "BOOTSTRAP_FILTER",
         "WORKLOAD_FILTER",
+        "REDUCED_METADATA_FILTER",
         "OVERLAY_EXPORT_FILTER",
     ] {
         source.push_str(&format!(

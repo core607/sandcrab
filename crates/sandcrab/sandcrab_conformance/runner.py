@@ -58,6 +58,10 @@ def create_fixture(name, args, report):
     probe.receipt['suiteSha256'] = hashlib.sha256(Path(module.__file__).read_bytes()).hexdigest()
     if name == 'native':
         probe.inherited_fd_probe = True
+    if name in ('native', 'delegation'):
+        profile = probe.config.read_text().split('[profiles.python]', 1)[1].split('\n[', 1)[0]
+        with probe.config.open('a') as config:
+            config.write('\n[profiles.reduced]' + profile + '\nreduce_host_metadata = true\nhost_calls = true\n')
     if name in ('egress', 'queue') and args.python:
         probe.sdk_python = args.python
         probe.sdk_client = args.sdk_clients / ('network_client.py' if name == 'egress' else 'queue_client.py')
@@ -71,6 +75,9 @@ def create_fixture(name, args, report):
 
 
 def exercise(name, probe, examples):
+    if name in ('native', 'delegation'):
+        from .namespaces import check_metadata
+        check_metadata(probe)
     probe.tests()
     if name == 'native':
         from .namespaces import check_namespaces

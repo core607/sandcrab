@@ -879,6 +879,7 @@ impl Runtime {
                 workspace: workspace.unwrap_or(&root.join("work")).into(),
                 rootfs: rootfs.clone(),
                 host_calls: profile.host_calls,
+                reduce_host_metadata: profile.reduce_host_metadata,
                 network: profile.network.enabled(),
             },
             profile.gid,

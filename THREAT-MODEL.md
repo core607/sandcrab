@@ -47,6 +47,12 @@ overlay exporter can clone its own mount through an authenticated daemon channel
 The service treats those helpers and its protected binary directory as privileged
 host components. See the [workload and installation boundaries](crates/sandcrab/docs/installation.md).
 
+Default profiles expose shared system information such as kernel release and
+host memory totals. The optional `reduce_host_metadata` profile setting limits
+these disclosures. CPU instructions, timing, filesystem capacity and authorized
+mounts can still reveal host characteristics. Use only reduced profiles on a
+dedicated installation when callers must not select the default behavior.
+
 The fixed [deletion-layer importer](crates/sandcrab/docs/templates.md#deletion-layers)
 receives `CAP_MKNOD` only to convert validated empty markers into device 0:0
 whiteouts in protected staging. Archives cannot supply device nodes. Ordinary
