@@ -83,6 +83,14 @@ future optional extension, not an implemented capability or a new installation
 requirement. It would extend the present same-kernel scope for explicitly opted-in
 hosts while leaving the no-KVM reference workload and default unchanged.
 
+Before prototyping Firecracker on a Linux node, run
+[`python3 scripts/check_kvm.py`](../../scripts/check_kvm.py) as the intended VM
+operator. It must open the KVM device and obtain [API version 12](https://docs.kernel.org/virt/kvm/api.html).
+A failed probe excludes that host from VM trials. Success proves only API
+access. A prototype still needs its own kernel, a disk image, a vsock
+channel to the guest agent and the lifecycle checks below. Keep KVM
+availability separate from the isolation capabilities the service advertises.
+
 Wait for a concrete second-backend workload and prototype before designing a
 shared interface. First identify genuine differences in availability, trust,
 resource accounting, file transfer, networking, checkpoint semantics, cancellation

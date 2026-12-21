@@ -24,6 +24,7 @@ jobs:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: python3 scripts/check_pr_size.py "${PR_BASE:?}" "${PR_HEAD:?}"
       - run: python3 -m unittest discover -s scripts -p test_pr_size.py -v
+      - run: python3 -m unittest discover -s scripts -p test_check_kvm.py -v
       - run: python3 -m unittest discover -s scripts -p test_deepseek.py -v
       - run: python3 scripts/sync-claude-skills.py --check
       - run: python3 scripts/repo_check.py
