@@ -82,3 +82,13 @@ using the original identity. Context cancellation stops observation.
 after cancellation or `CloseSession` before calling `ForgetRun` or
 `ForgetSession`. No automatic cancellation, resubmission or forgetting
 takes place.
+
+## Seed a selected node
+
+Use `client.EnsureTemplate(ctx, profile, treeID, file, size)` with a trusted
+[normalized tree ID](../../crates/sandcrab/docs/templates.md) and a seekable
+plain tar up to 64 MiB. Only a confirmed miss uploads bytes. The native
+import checks the expected ID before publication. After an ambiguous result,
+query `client.HasTemplate(ctx, treeID)` on the same node. Presence neither
+reserves storage nor grants permission to run code. Open the session with
+that ID and the intended profile and check the result.
