@@ -1,8 +1,9 @@
 # Sandcrab
 
 Sandcrab runs commands from AI agents, build and test steps and other
-semi-trusted programs in isolated sandboxes on the same Linux host as your
-application.
+semi-trusted programs in isolated sandboxes on Linux. The default installation
+runs beside your application. A [private execution node](PRIVATE-NODES.md)
+can also serve a dedicated remote caller through a local Unix socket.
 
 Your application talks to a local service over a Unix socket or a loopback port.
 It can run a single command, or open a persistent bash session with bounded file
@@ -175,6 +176,7 @@ python3 examples/sandcrab-batch.py first.py second.py
 |---|---|
 | Native API, CLI and configuration | [Native service reference](crates/sandcrab/README.md) and its topic pages |
 | HTTP contract | [OpenAPI](crates/sandcrab/openapi.json) |
+| Private nodes | [Choosing a node, recovering interrupted work and rolling back](PRIVATE-NODES.md) |
 | Installation, upgrades and containers | [Installation guide](crates/sandcrab/install/README.md) |
 | Development on macOS or Windows | [Developer hosts](crates/sandcrab/docs/developer-hosts.md) |
 | Guest commands | [Native `sb`](crates/sandcrab/docs/sb.md) for command discovery, local programs and host calls |
