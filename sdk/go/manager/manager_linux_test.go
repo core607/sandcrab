@@ -11,7 +11,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -165,6 +167,50 @@ func TestConcurrentManagers(t *testing.T) {
 	}
 	if _, err := open(t, root, a, b).Resolve(ctx, key, req); err == nil {
 		t.Fatal("replaced unreadable binding")
+	}
+}
+
+func TestBindingFiles(t *testing.T) {
+	ctx, root := t.Context(), store(t)
+	var x atomic.Int32
+	x.Store(1)
+	a := node(t, "a", &x)
+	m := open(t, root, a)
+	r, err := m.Resolve(ctx, key, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, r.ID)
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	bad := func(err error) {
+		check(err)
+		if _, err := m.Lookup(ctx, key, req); err == nil || errors.Is(err, manager.ErrUnbound) {
+			t.Fatal("unsafe binding", err)
+		}
+		check(os.Remove(path))
+	}
+	check(os.Rename(path, path+".saved"))
+	bad(os.Symlink(path+".saved", path))
+	bad(os.Symlink(path+".missing", path))
+	bad(syscall.Mkfifo(path, 0600))
+	data, err := os.ReadFile(path + ".saved")
+	check(err)
+	bad(os.WriteFile(path, append(data, bytes.Repeat([]byte(" "), 16<<10)...), 0600))
+	bad(os.WriteFile(path, append([]byte(`{"extra":0,`), data[1:]...), 0600))
+	check(os.WriteFile(path, data, 0600))
+	bad(os.Chmod(path, 0640))
+	a.ID = strings.Repeat("x", 16<<10)
+	if _, err := open(t, root, a).Resolve(ctx, key, req); err == nil {
+		t.Fatal("published oversized binding")
+	}
+	check(os.Rename(path+".saved", path+".retired"))
+	if _, err := m.Resolve(ctx, key, req); !errors.Is(err, manager.ErrRetired) {
+		t.Fatal(err)
 	}
 }
 

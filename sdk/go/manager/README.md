@@ -22,7 +22,8 @@ socket. Use a local daemon or an authenticated, encrypted link pinned to
 that host. Never repoint a socket to another installation. The operator
 controls paths, ancestors and profiles. All processes must share the same
 precreated absolute state directory, owned by their effective UID with mode
-0700, on local storage supporting hard links and directory sync. Back up
+0700, on local storage supporting hard links and directory sync. Trust all
+writers. Preserve owned 0600 regular binding files (at most 16 KiB). Back up
 and restore bindings with caller state. Stop routing on state loss.
 
 Authorize both key parts before routing. Use nonempty, stable UTF-8 IDs.
@@ -46,4 +47,5 @@ placement. Reconcile uncertain effects before any new work.
 Quiesce all users and finish native cleanup before `m.Retire(key, r)`.
 This permanently seals the key against reuse, including after restart.
 It verifies the original binding and leaves issued clients and data intact.
-Use a fresh key for the next generation.
+An error can follow marker publication. Keep users stopped and retry the
+same retirement until it succeeds. Use a fresh key for the next generation.

@@ -7,8 +7,10 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"syscall"
@@ -17,7 +19,10 @@ import (
 	sandcrab "github.com/core607/sandcrab/sdk/go"
 )
 
+const maxBinding = 16 << 10
+
 var (
+	epochID    = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 	ErrUnbound = errors.New("no node binding")
 	ErrRetired = errors.New("retired node binding")
 )
@@ -191,15 +196,40 @@ func (m *Manager) read(key Key) (Binding, error) {
 		return Binding{}, err
 	}
 	id := fmt.Sprintf("%x", sha256.Sum256(raw))
-	data, err := os.ReadFile(filepath.Join(m.root, id))
+	dir, err := os.OpenFile(m.root, syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return Binding{}, err
+	}
+	defer dir.Close()
+	fd, err := syscall.Openat(int(dir.Fd()), id, syscall.O_CLOEXEC|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_NOCTTY, 0)
 	if errors.Is(err, os.ErrNotExist) {
+		if _, err := os.Lstat(filepath.Join(m.root, id+".retired")); err == nil {
+			return Binding{}, ErrRetired
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return Binding{}, err
+		}
 		return Binding{ID: id}, ErrUnbound
 	}
 	if err != nil {
 		return Binding{}, err
 	}
+	f := os.NewFile(uintptr(fd), id)
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return Binding{}, err
+	}
+	if info.Mode() != 0600 || info.Sys().(*syscall.Stat_t).Uid != uint32(os.Geteuid()) || info.Size() > maxBinding {
+		return Binding{}, errors.New("expected an owned 0600 regular binding up to 16 KiB")
+	}
+	data, err := io.ReadAll(io.LimitReader(f, maxBinding+1))
+	if err != nil {
+		return Binding{}, err
+	}
 	var b Binding
-	if json.Unmarshal(data, &b) != nil || b.ID != id || b.InitialServerID == "" {
+	if len(data) > maxBinding || json.Unmarshal(data, &b, json.RejectUnknownMembers(true)) != nil ||
+		b.ID != id || b.NodeID == "" || b.Profile == "" || !epochID.MatchString(b.InitialServerID) ||
+		!filepath.IsAbs(b.Socket) || filepath.Clean(b.Socket) != b.Socket {
 		return Binding{}, errors.New("invalid binding")
 	}
 	return b, nil
@@ -207,12 +237,18 @@ func (m *Manager) read(key Key) (Binding, error) {
 
 // Publish a complete record without replacing a competing process's choice.
 func (m *Manager) publish(b Binding) error {
+	data, err := json.Marshal(b)
+	if err != nil || len(data) > maxBinding {
+		return errors.New("binding cannot be encoded within 16 KiB")
+	}
 	f, err := os.CreateTemp(m.root, ".pin-*")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(f.Name())
-	err = json.MarshalWrite(f, b)
+	if err = f.Chmod(0600); err == nil {
+		_, err = f.Write(data)
+	}
 	if err == nil {
 		err = f.Sync()
 	}
