@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	sc "github.com/core607/sandcrab/sdk/go"
@@ -39,6 +40,15 @@ func TestPair(t *testing.T) {
 	check(t, probe.Close())
 	ctx, cancel := context.WithDeadline(t.Context(), deadline)
 	defer cancel()
+	check(t, os.Mkdir(dir+"/private", 0700))
+	check(t, os.Symlink(dir, dir+"/alias"))
+	stopped, abort := context.WithCancel(ctx)
+	abort()
+	err = run(stopped, []string{"client", "-address", address, "-socket", dir + "/alias/private/api",
+		"-cert", dir + "/client.pem", "-key", dir + "/client.key", "-peer", dir + "/node.pem"})
+	if err == nil || err.Error() != "unsafe directory "+dir+"/alias" {
+		t.Fatalf("expected symlink ancestor refusal, got %v", err)
+	}
 	start := func(role, other, socket, network, endpoint string) context.CancelFunc {
 		live, stop := context.WithCancel(ctx)
 		done := make(chan error, 1)
@@ -118,5 +128,84 @@ func TestPair(t *testing.T) {
 	}
 	if _, err := os.Lstat(path); !os.IsNotExist(err) {
 		t.Fatal("socket survived shutdown")
+	}
+}
+
+type pipeDestination struct{ net.Conn }
+
+func (p pipeDestination) CloseWrite() error { return p.Close() }
+
+func TestRelayDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		caller, from := net.Pipe()
+		to, node := net.Pipe()
+		defer caller.Close()
+		defer node.Close()
+		ctx, cancel := context.WithTimeout(t.Context(), 6*time.Minute)
+		defer cancel()
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			relay(ctx, from, pipeDestination{to})
+		}()
+		// Advance while forwarding slowly, then leave both copies blocked.
+		for range 5 {
+			time.Sleep(time.Minute)
+			_, err := caller.Write([]byte{1})
+			check(t, err)
+			_, err = io.ReadFull(node, make([]byte, 1))
+			check(t, err)
+		}
+		_, err := caller.Write([]byte{2})
+		check(t, err)
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		select {
+		case <-done:
+		default:
+			t.Fatal("relay still blocked after deadline")
+		}
+		for _, c := range []net.Conn{caller, node} {
+			if _, err := c.Read(make([]byte, 1)); err != io.EOF {
+				t.Fatalf("expected closed peer, got %v", err)
+			}
+		}
+	})
+}
+
+func TestConnectionLimit(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	check(t, err)
+	ctx, cancel := context.WithCancel(t.Context())
+	result := make(chan error, 1)
+	go func() {
+		result <- serve(ctx, listener, func(_ context.Context, c net.Conn) {
+			io.Copy(c, c)
+		})
+	}()
+	defer func() { cancel(); check(t, <-result) }()
+	var admitted []net.Conn
+	for range maxLinks + 1 {
+		c, err := net.Dial("tcp", listener.Addr().String())
+		check(t, err)
+		defer c.Close()
+		check(t, c.SetDeadline(time.Now().Add(2*time.Second)))
+		if len(admitted) == maxLinks {
+			if _, err := c.Read(make([]byte, 1)); err != io.EOF {
+				t.Fatalf("overflow connection was not closed: %v", err)
+			}
+			break
+		}
+		admitted = append(admitted, c)
+	}
+	for _, c := range admitted {
+		_, err := c.Write([]byte{42})
+		check(t, err)
+		var reply [1]byte
+		_, err = io.ReadFull(c, reply[:])
+		check(t, err)
+		if reply[0] != 42 {
+			t.Fatal("admitted connection disrupted")
+		}
 	}
 }
