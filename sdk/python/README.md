@@ -17,11 +17,11 @@ account that owns the token from the [service setup](https://github.com/core607/
 In an empty directory, create a virtual environment. Use the PyPI command below
 for a published version. For a version awaiting publication, give pip the
 absolute path to `sdk/python` in the candidate checkout
-in place of `sandcrab==0.5.0`.
+in place of `sandcrab==0.6.0`.
 
 ```sh
 python3 -m venv .venv
-.venv/bin/python -m pip install sandcrab==0.5.0
+.venv/bin/python -m pip install sandcrab==0.6.0
 ```
 
 Save this as `example.py`.

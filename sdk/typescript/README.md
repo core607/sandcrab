@@ -20,7 +20,7 @@ checkout to `npm install`.
 
 ```sh
 npm init -y
-npm install --save-exact sandcrab@0.5.0
+npm install --save-exact sandcrab@0.6.0
 ```
 
 Save this as `example.mts`.
