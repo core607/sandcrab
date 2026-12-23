@@ -44,9 +44,10 @@ jobs:
     needs: verify
     environment: downstream
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 40
     steps:
       - name: Request one release check
+        timeout-minutes: 38
         env:
           DEPLOY_TARGET: ${{ secrets.DEPLOY_TARGET }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
@@ -65,4 +66,5 @@ jobs:
           ssh -F /dev/null -nT -i "$dir/id" -o IdentitiesOnly=yes -o BatchMode=yes \
             -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/hosts" \
             -o GlobalKnownHostsFile=/dev/null -o ForwardAgent=no -o ConnectTimeout=15 \
+            -o ServerAliveInterval=30 -o ServerAliveCountMax=10 \
             -o ConnectionAttempts=1 "$DEPLOY_TARGET" check-release >/dev/null 2>&1

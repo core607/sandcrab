@@ -64,6 +64,8 @@ class NotificationTests(unittest.TestCase):
         self.assertNotIn('secrets.', gate)
         self.assertIn('needs: verify', notify)
         self.assertIn('environment: downstream', notify)
+        self.assertIn('timeout-minutes: 40', notify)
+        self.assertIn('timeout-minutes: 38', notify)
         self.assertNotIn('uses:', notify)
         self.assertNotIn('continue-on-error', WORKFLOW)
 
@@ -73,6 +75,7 @@ class NotificationTests(unittest.TestCase):
 ssh() {
     [[ ${!#} == check-release && ${@: -2:1} == notify@example.org ]] || exit 19
     [[ "$*" == *StrictHostKeyChecking=yes* && "$*" == *ConnectionAttempts=1* ]] || exit 20
+    [[ "$*" == *ServerAliveInterval=30* && "$*" == *ServerAliveCountMax=10* ]] || exit 22
     [[ $(cat "$dir/hosts") == pin && $(cat "$dir/id") == key ]] || exit 21
     echo called >&3
     echo hidden
