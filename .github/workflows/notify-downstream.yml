@@ -1,0 +1,70 @@
+name: Notify downstream
+
+on:
+  workflow_run:
+    workflows: ['Release and SDK packages']
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful tag push run for the latest stable release
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: notify-downstream
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: >-
+      github.ref == 'refs/heads/main' && vars.DOWNSTREAM_DEPLOY_ENABLED == 'true' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify released tag and installed SDKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_RUN: ${{ github.event.workflow_run.id || inputs.run_id }}
+        run: python3 scripts/verify_downstream.py
+
+  notify:
+    needs: verify
+    environment: downstream
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Request one release check
+        timeout-minutes: 38
+        env:
+          DEPLOY_TARGET: ${{ secrets.DEPLOY_TARGET }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_HOST_KEY: ${{ secrets.DEPLOY_HOST_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ $DEPLOY_TARGET =~ ^[a-zA-Z0-9_][a-zA-Z0-9_-]*@[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
+          [[ -n $DEPLOY_SSH_KEY && -n $DEPLOY_HOST_KEY ]]
+          dir=$(mktemp -d)
+          trap 'rm -f -- "$dir/id" "$dir/hosts"; rmdir -- "$dir"' EXIT
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$dir/id"
+          printf '%s\n' "$DEPLOY_HOST_KEY" > "$dir/hosts"
+          unset DEPLOY_SSH_KEY DEPLOY_HOST_KEY
+          ssh -F /dev/null -nT -i "$dir/id" -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/hosts" \
+            -o GlobalKnownHostsFile=/dev/null -o ForwardAgent=no -o ConnectTimeout=15 \
+            -o ServerAliveInterval=30 -o ServerAliveCountMax=10 \
+            -o ConnectionAttempts=1 "$DEPLOY_TARGET" check-release >/dev/null 2>&1

@@ -220,6 +220,20 @@ Additional checks receive Node.js 24.19.0 and Python 3.12.14; their receipt name
 check so a different acceptance cannot satisfy it. The default `release` entry
 and receipt remain the standard release check.
 
+### Optional downstream notification
+
+[Notify downstream](.github/workflows/notify-downstream.yml) sends one SSH command,
+`check-release`, after a successful release tag push. The latest published stable
+tag and its Go SDK tag must match the tested commit. The consumer fetches the
+release independently and owns its compatibility checks and deployment.
+
+Restrict the `downstream` environment to the `main` branch. Set its secrets
+`DEPLOY_TARGET` (`user@host`), `DEPLOY_HOST_KEY` (a pinned known_hosts entry) and
+`DEPLOY_SSH_KEY` (a dedicated key restricted on the server to that command with
+forwarding disabled). Enable the repository variable `DOWNSTREAM_DEPLOY_ENABLED=true`.
+A failed notification leaves the release intact. Check the consumer's state before
+dispatching the workflow manually on `main` with the successful tag push `run_id`.
+
 Sandcrab is licensed under [Apache 2.0](LICENSE). The separate bundled helper and
 its dependencies retain their [upstream licenses and corresponding source](crates/sandcrab-launch/bwrap/README.md).
 Releases also carry the locked Cargo dependencies' original license and notice
