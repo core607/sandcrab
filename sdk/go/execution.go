@@ -108,7 +108,7 @@ func (c *Client) Execute(ctx context.Context, e Execution) (out ExecutionResult,
 		defer cancel()
 		var teardown error
 		if session.ID != "" {
-			teardown = c.teardown(cleanup, session, cmd)
+			teardown = c.teardown(cleanup, session, cmd, e.VolumeID)
 		}
 		if teardown != nil {
 			err = errors.Join(err, fmt.Errorf("unconfirmed workspace teardown: %w", teardown))
@@ -149,9 +149,11 @@ func (c *Client) Execute(ctx context.Context, e Execution) (out ExecutionResult,
 	out.NotSubmitted = false
 	_, err = c.Exec(ctx, session, Command{ID: cmd.ID, Command: e.Command, Limits: e.Limits})
 	if err != nil {
-		if api, ok := err.(*APIError); ok && api.Status >= 400 && api.Status < 500 {
-			out.NotSubmitted = api.Code != "ID_CONFLICT"
-			cmd = Ref{}
+		if api, ok := err.(*APIError); ok {
+			out.NotSubmitted = commandRefused(api)
+			if out.NotSubmitted || api.Code == "ID_CONFLICT" {
+				cmd = Ref{}
+			}
 		}
 		return
 	}
@@ -206,27 +208,63 @@ func (f SessionFiles) dispatch(ctx context.Context, ref Ref, fn func(context.Con
 	return err
 }
 
-func (c *Client) teardown(ctx context.Context, s, cmd Ref) error {
-	sessionErr := c.finishSession(ctx, s)
+// Keep this list aligned with Service::session_command before insertion.
+// A timeout or an unknown proxy response never proves non-admission.
+func commandRefused(api *APIError) bool {
+	switch api.Status {
+	case 400:
+		return api.Code == "INVALID_REQUEST" || api.Code == "PROFILE_LIMIT"
+	case 404:
+		return api.Code == "SESSION_NOT_FOUND"
+	case 409:
+		return api.Code == "SERVER_CHANGED" || api.Code == "SESSION_CHANGED" || api.Code == "SESSION_NOT_READY" ||
+			api.Code == "STORAGE_USAGE_UNAVAILABLE" || api.Code == "STORAGE_LIMIT"
+	case 429:
+		return api.Code == "QUEUE_CAPACITY" || api.Code == "RESULT_CAPACITY"
+	case 503:
+		return api.Code == "STOPPING" || api.Code == "RUN_UNAVAILABLE"
+	}
+	return false
+}
+
+func (c *Client) teardown(ctx context.Context, s, cmd Ref, volumeID string) error {
+	sessionErr := c.finishSession(ctx, s, volumeID)
 	if missing(sessionErr, "SESSION_NOT_FOUND") {
 		sessionErr = nil
 	}
 	if cmd.ID == "" {
 		return sessionErr
 	}
-	runErr := c.ForgetRun(ctx, cmd)
+	run, runErr := c.GetRun(ctx, cmd)
+	if runErr == nil {
+		if run.SessionID != s.ID {
+			return errors.Join(sessionErr, errors.New("cannot forget unrelated command"))
+		}
+		runErr = c.forget(ctx, "runs/"+cmd.ID+"/forget")
+	}
 	if missing(runErr, "RUN_NOT_FOUND") {
 		runErr = nil
 	}
 	return errors.Join(sessionErr, runErr)
 }
 
-func (c *Client) finishSession(ctx context.Context, ref Ref) error {
-	state, err := c.CloseSession(ctx, ref)
+func (c *Client) finishSession(ctx context.Context, ref Ref, volumeID string) error {
+	state, err := c.GetSession(ctx, ref)
+	if err != nil {
+		return err
+	}
+	if state.VolumeID != volumeID {
+		return errors.New("cannot close session with unexpected volume")
+	}
+	path := "sessions/" + ref.ID
+	state, err = c.session(ctx, path+"/close", struct{}{}, ref)
 	for err == nil {
+		if state.VolumeID != volumeID {
+			return errors.New("session volume changed during close")
+		}
 		switch state.State {
 		case "closed", "expired", "failed":
-			return c.ForgetSession(ctx, ref)
+			return c.forget(ctx, path+"/forget")
 		case "starting", "ready", "busy", "stopping":
 		default:
 			return errors.New("unexpected session state during close")

@@ -108,8 +108,9 @@ attempts teardown independently of caller cancellation for up to
 `CleanupTimeout` (default 12 seconds). A failure withholds captured files.
 `NotSubmitted` confirms the command did not enter the queue. Earlier file
 transfers may remain. A terminal refusal with `Executed` explicitly false
-also proves the command did not run. An unknown outcome never permits
-automatic replay.
+also proves the command did not run. Timeouts, missing error codes and
+unrecognized status and code pairs leave admission uncertain after submission.
+An unknown outcome never permits automatic replay.
 
 ## Seed a selected node
 
