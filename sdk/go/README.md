@@ -83,8 +83,33 @@ the SDK. Treat `UncertainError` as a possible mutation and reconcile it
 using the original identity. Context cancellation stops observation.
 `CancelRun` can terminate an active command's session. Confirm termination
 after cancellation or `CloseSession` before calling `ForgetRun` or
-`ForgetSession`. No automatic cancellation, resubmission or forgetting
-takes place.
+`ForgetSession`. The low-level API leaves cancellation, resubmission and forgetting to the caller.
+
+## Execute an offline command
+
+Use `client.Execute(ctx, Execution{Profile: profile, Command: script})` with
+a deadline and an `OfflineProfile` that selects the exact `Name`, `Release`
+and `HostCalls` mode. The SDK checks these requirements before opening a
+fresh session. Zero-valued command and session limits inherit the profile.
+Set lower limits to bound the response or shorten the operation. The service
+owns capacity. Callers authorize the input paths, replacement policy,
+capture limits, host call payloads and aggregate transfer budget.
+
+The [paired consumer](example/pair_linux_test.go) shows how to retain files.
+Journal a fresh `NewID()` before `CreateVolume`, then keep the returned
+`Volume` with the original installation. The daemon chooses the limits.
+Use that receipt for `DeleteVolume` after quiescing users. If creation lost
+its reply, specify only the original ID and profile to reconcile deletion
+on the same trusted installation. Never reassign volume IDs.
+
+Use `SessionFiles` synchronously in `OnCall`. Treat all guest data as
+untrusted. Stage effects until a successful result with no error. Execution
+attempts teardown independently of caller cancellation for up to
+`CleanupTimeout` (default 12 seconds). A failure withholds captured files.
+`NotSubmitted` confirms the command did not enter the queue. Earlier file
+transfers may remain. A terminal refusal with `Executed` explicitly false
+also proves the command did not run. An unknown outcome never permits
+automatic replay.
 
 ## Seed a selected node
 

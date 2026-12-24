@@ -12,22 +12,28 @@ import (
 	"net/http"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 )
 
 var uuid = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 // Client is safe for concurrent use. Supply deadlines through request contexts.
-type Client struct{ transport *http.Transport }
+type Client struct {
+	transport *http.Transport
+	// A managed execution uses fresh IDs and a caller-bounded result size.
+	controlBytes int64
+}
 
 // NewClient uses only the given operator-controlled Unix socket.
 func NewClient(socket string) (*Client, error) {
 	if !filepath.IsAbs(socket) {
 		return nil, errors.New("absolute socket path required")
 	}
-	return &Client{&http.Transport{
-		DisableCompression: true,
-		DisableKeepAlives:  true,
+	return &Client{transport: &http.Transport{
+		DisableCompression:     true,
+		DisableKeepAlives:      true,
+		MaxResponseHeaderBytes: 8 << 10,
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, "unix", socket)
 		},
@@ -99,10 +105,27 @@ func (c *Client) roundTrip(req *http.Request) (*http.Response, error) {
 }
 
 func (c *Client) do(ctx context.Context, path string, body, out any) error {
+	expected := 0
+	if c.controlBytes > 0 {
+		expected = http.StatusOK
+		if body != nil && (path == "sessions" || strings.HasSuffix(path, "/commands")) {
+			expected = http.StatusAccepted
+		}
+	}
+	return c.receive(ctx, path, body, out, expected)
+}
+
+func (c *Client) receive(ctx context.Context, path string, body, out any, expected int) error {
 	res, err := c.request(ctx, path, body)
 	if err == nil {
 		defer res.Body.Close()
-		if res.ContentLength < 1 || res.ContentLength > 64<<20 {
+		limit := int64(64 << 20)
+		if c.controlBytes > 0 {
+			limit = min(c.controlBytes, limit)
+		}
+		if expected != 0 && res.StatusCode != expected {
+			err = fmt.Errorf("expected HTTP %d, got %d", expected, res.StatusCode)
+		} else if res.ContentLength < 1 || res.ContentLength > limit {
 			err = errors.New("invalid JSON response size")
 		} else {
 			err = json.UnmarshalRead(res.Body, out)
@@ -130,10 +153,14 @@ type Info struct {
 func (c *Client) Info(ctx context.Context) (Info, error) {
 	var info Info
 	err := c.do(ctx, "info", nil, &info)
-	if err == nil && (info.APIVersion != 1 || !uuid.MatchString(info.ServerID)) {
-		err = errors.New("invalid server identity or API version")
+	return info, info.verify(err)
+}
+
+func (i Info) verify(err error) error {
+	if err == nil && (i.APIVersion != 1 || !uuid.MatchString(i.ServerID)) {
+		return errors.New("invalid server identity or API version")
 	}
-	return info, err
+	return err
 }
 
 // Ref names a run or session in one server epoch. Choose a fresh ID before submission.
@@ -170,6 +197,7 @@ func (r Run) terminal() bool {
 
 type Session struct {
 	Ref
+	VolumeID        string `json:"volumeId"`
 	State           string `json:"state"`
 	Code            string `json:"code"`
 	ExpiresAtMillis int64  `json:"expiresAtMillis"`
@@ -296,6 +324,9 @@ func (c *Client) OpenSession(ctx context.Context, req SessionRequest) (Session, 
 		case <-time.After(25 * time.Millisecond):
 		}
 		s, err = c.GetSession(ctx, req.Ref)
+	}
+	if err == nil && s.VolumeID != req.VolumeID {
+		err = errors.New("session volume mismatch")
 	}
 	if err == nil && s.State != "ready" {
 		err = fmt.Errorf("session not ready: %s %s", s.State, s.Code)
