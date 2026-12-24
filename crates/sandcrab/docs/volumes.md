@@ -42,6 +42,12 @@ reflinks where supported and ordinary copying otherwise, preserving hard links
 and opaque symlinks; subsequent writes are independent. Clone work uses the
 selected profile's bounded cgroup and timeout.
 
+For a new empty volume, omitted limits default to `max_volume_bytes` and
+`max_volume_inodes`. A profile with `hard_workspace_quota` uses its
+`temporary_bytes` and `temporary_inodes` for each omitted limit instead.
+Clones retain the pool defaults. Replay returns the original grant even if
+the profile changed. Attachment still checks the current profile limits.
+
 Limits count allocated blocks and inodes, including managed metadata, rather than
 sparse logical lengths. Requests may only lower configured maxima; byte limits
 are multiples of 1024. Enforced quota failure can report `ENOSPC` or `EDQUOT`

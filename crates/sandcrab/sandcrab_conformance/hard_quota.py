@@ -104,6 +104,7 @@ class HardQuotaProbe(VolumeProbe):
                 if managed:
                     route = '/v1/workspaces/' + label
                     workspace = self.ensure(route, **options)
+                    assert (workspace['byteLimit'], workspace['inodeLimit']) == (8 << 20, 128), workspace
                     def execute(source):
                         _, run = self.command(route, workspace['generation'], source)
                         return run, self.wait(run)
@@ -157,6 +158,40 @@ class HardQuotaProbe(VolumeProbe):
         self.require_deleted(route, expected)
         assert http(self.socket, 'DELETE', '/v1/templates/' + base)[0] == 200
         self.done('restart-reclaims-private-projects-after-containment')
+        self.volume_defaults()
+
+    def volume_defaults(self):
+        prior, grant = self.volume()
+        assert (grant['byteLimit'], grant['inodeLimit']) == (8 << 20, 128), grant
+        self.write(prior, 'printf intact > retained')
+        text = self.config.read_text().replace('temporary_bytes = 8388608', 'temporary_bytes = 4194304', 1)
+        self.config.write_text(text)
+        self.restart()
+        assert http(self.socket, 'POST', '/v1/volumes', prior) == (200, grant)
+        session = self.session_open(wait=False, volumeId=prior['id'])
+        denied = self.session_wait(session)
+        assert (denied['state'], denied['code']) == ('failed', 'VOLUME_LIMIT'), denied
+        self.session_forget(session)
+        assert (self.data/'volumes'/prior['id']/'data/retained').read_bytes() == b'intact'
+        self.volume_delete(prior)
+        self.volume_forget(prior)
+        self.done('replay-preserves-grant-and-smaller-profile-refuses-attachment')
+
+        for options, limits in [
+                ({}, (4 << 20, 128)),
+                ({'byteLimit': 2 << 20}, (2 << 20, 128)),
+                ({'inodeLimit': 64}, (4 << 20, 64)),
+                ({'byteLimit': 8 << 20, 'inodeLimit': 256}, (8 << 20, 256)),
+                ({'profile': 'other'}, (8 << 20, 256))]:
+            volume, result = self.volume(**options)
+            assert result['state'] == 'ready', result
+            assert (result['byteLimit'], result['inodeLimit']) == limits, result
+            if not options:
+                self.write(volume, 'printf fresh > check')
+                self.write(volume, 'test "$(cat check)" = fresh')
+            self.volume_delete(volume)
+            self.volume_forget(volume)
+        self.done('independent-volume-defaults-fit-hard-profile-and-preserve-explicit-limits')
 
     @staticmethod
     def allocated(root):
