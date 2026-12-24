@@ -91,8 +91,8 @@ func TestVolumeDefaultsAndIdentity(t *testing.T) {
 			})
 			v, err := c.CreateVolume(t.Context(), offline, id)
 			if mode == "replay" {
-				if _, ok := errors.AsType[*UncertainError](err); !ok {
-					t.Fatal(err)
+				if !errors.Is(err, ErrVolumeExists) || v != (Volume{}) || created.Load() {
+					t.Fatal(v, err)
 				}
 				return
 			}
@@ -103,6 +103,44 @@ func TestVolumeDefaultsAndIdentity(t *testing.T) {
 			good := mode == "ok" || mode == "missing"
 			if (err == nil) != good || deleting.Load() != (mode == "ok" || mode == "during-delete" || mode == "lost") || forgot.Load() != (mode == "ok" || mode == "lost") {
 				t.Fatal(err, deleting.Load(), forgot.Load())
+			}
+		})
+	}
+}
+
+func TestExistingVolumeRequiresExplicitResponse(t *testing.T) {
+	for _, tc := range []struct {
+		name              string
+		status            int
+		body              string
+		exists, uncertain bool
+	}{
+		{"conflict", 409, `{"error":{"code":"ID_CONFLICT"}}`, true, false},
+		{"wrong-status", 408, `{"error":{"code":"ID_CONFLICT"}}`, false, false},
+		{"other-code", 409, `{"error":{"code":"SERVER_CHANGED"}}`, false, false},
+		{"missing-code", 409, `{}`, false, true},
+		{"empty", 202, "", false, true},
+		{"incomplete", 202, `{}`, false, true},
+		{"invalid-replay", 200, `{"id":"wrong","profile":"test","state":"ready","byteLimit":1,"inodeLimit":1}`, false, true},
+		{"unexpected", 201, `{}`, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := fixture(t, func(w http.ResponseWriter, r *http.Request) {
+				switch r.Method + " " + r.URL.Path {
+				case "GET /v1/info":
+					fmt.Fprint(w, testInfo)
+				case "POST /v1/volumes":
+					w.WriteHeader(tc.status)
+					fmt.Fprint(w, tc.body)
+				default:
+					t.Error("unexpected reconciliation", r.Method, r.URL.Path)
+				}
+			})
+			v, err := c.CreateVolume(t.Context(), offline, id)
+			_, uncertain := errors.AsType[*UncertainError](err)
+			_, api := errors.AsType[*APIError](err)
+			if err == nil || v != (Volume{}) || errors.Is(err, ErrVolumeExists) != tc.exists || uncertain != tc.uncertain || api == tc.uncertain {
+				t.Fatal(v, err)
 			}
 		})
 	}

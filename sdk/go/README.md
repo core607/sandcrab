@@ -96,11 +96,17 @@ owns capacity. Callers authorize the input paths, replacement policy,
 capture limits, host call payloads and aggregate transfer budget.
 
 The [paired consumer](example/pair_linux_test.go) shows how to retain files.
-Journal a fresh `NewID()` before `CreateVolume`, then keep the returned
-`Volume` with the original installation. The daemon chooses the limits.
-Use that receipt for `DeleteVolume` after quiescing users. If creation lost
-its reply, specify only the original ID and profile to reconcile deletion
-on the same trusted installation. Never reassign volume IDs.
+Generate a fresh `NewID()` in the trusted application server and journal
+it before `CreateVolume`. Never accept guest IDs or reassign an ID. Keep
+the returned `Volume` with the original installation. The daemon chooses
+the limits. Use that receipt for `DeleteVolume` after quiescing users.
+
+A matching replay or ID conflict returns `errors.Is(err, ErrVolumeExists)`.
+Neither grants ownership. Never delete a volume based on a failed attempt.
+After an interrupted creation, reconcile only on the original installation.
+Using the journaled ID and profile without a receipt requires an exclusive
+allocation namespace or separate proof of ownership. Keep the record for
+inspection when ownership remains uncertain.
 
 Use `SessionFiles` synchronously in `OnCall`. Treat all guest data as
 untrusted. Stage effects until a successful result with no error. Execution
