@@ -13,6 +13,22 @@ from protocol import load
 from workload import AgentWorkload
 
 
+# Never serialize the SDK exception, response body or service credentials.
+ADMISSION_CODES = frozenset({
+    "EVENT_CAPACITY", "COMMAND_HISTORY_CAPACITY", "CONTEXT_CAPACITY", "QUEUE_CAPACITY",
+    "SESSION_CAPACITY", "RESULT_CAPACITY", "SANDBOX_CAPACITY", "NATIVE_OPERATION_FAILED",
+    "FILE_CAPACITY", "STORAGE_CAPACITY", "RATE_LIMIT",
+})
+
+
+def failure(error):
+    status = getattr(error, "status_code", None)
+    code = getattr(getattr(error, "error", None), "code", None)
+    return {"error": type(error).__name__,
+            "status": int(status) if isinstance(status, int) and 100 <= status < 600 else None,
+            "code": code if isinstance(code, str) and code in ADMISSION_CODES else None}
+
+
 def elapsed(start):
     return (time.perf_counter_ns() - start) / 1_000_000
 
@@ -65,15 +81,20 @@ class Client:
             async def validate(i, box):
                 workload = AgentWorkload(self.seed, i, files=request["files"])
                 row = {}
-                for _ in range(request["operations"]):
+                for index in range(request["operations"]):
                     task = workload.next()
                     started = time.perf_counter_ns()
-                    await execute(box, ["bash", "-ec", "cd /workspace/case && " + task["command"]])
+                    try:
+                        await execute(box, ["bash", "-ec", "cd /workspace/case && " + task["command"]])
+                    except Exception as error:
+                        return None, {**failure(error), "workerIndex": i, "commandIndex": index,
+                                      "kind": task["kind"]}
                     row.setdefault(task["kind"], []).append(elapsed(started))
-                return row
-            results = await asyncio.gather(*(validate(i, box) for i, box in enumerate(self.boxes)), return_exceptions=True)
-            return {"samples": [item for item in results if isinstance(item, dict)],
-                    "errors": [type(item).__name__ for item in results if isinstance(item, BaseException)]}
+                return row, None
+            results = await asyncio.gather(*(validate(i, box) for i, box in enumerate(self.boxes)))
+            failures = [detail for _, detail in results if detail is not None]
+            return {"samples": [row for row, _ in results if row is not None],
+                    "errors": [detail["error"] for detail in failures], "failures": failures}
         if op == "close":
             while self.boxes:
                 box = self.boxes[-1]
@@ -93,9 +114,7 @@ async def main():
         try:
             value = await client.dispatch(json.loads(line))
         except Exception as error:
-            # The controller supplies an ephemeral service credential. Record only the error class and API code.
-            value = {"error": type(error).__name__, "code": str(getattr(error, "code", "") or "")[:120],
-                     "status": getattr(error, "status_code", None)}
+            value = failure(error)
         print(json.dumps(value), flush=True)
 
 

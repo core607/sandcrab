@@ -10,6 +10,13 @@ The [comparison workflow](../../../.github/workflows/opensandbox-comparison.yml)
 
 A pull request runs the two-sandbox smoke check. Full measurements require an L2, L7 or L9 dispatch. CI retains all attempts, including failures. Commit only the aggregate summary when reporting a full measurement.
 
+The Sandcrab summary records the effective service limits after tuning. Each
+failed command in `attempts.jsonl` records the stage, zero-based worker and
+command indices, operation kind, exception class, HTTP status and recognized
+admission code. Missing status or unknown code is null. The latency summary
+still counts only workers that completed every command. The historical L9 run
+did not capture individual response codes.
+
 ## L9 measurement
 
 [The three trial summaries](../../../evidence/sandcrab-l9-opensandbox-2026-11-18/summary.json) use the same x86-64 Linux
