@@ -4751,6 +4751,20 @@
               "unavailable"
             ]
           },
+          "failureClass": {
+            "description": "Only when state is unavailable.",
+            "enum": [
+              "entry_disappeared",
+              "io",
+              "deadline",
+              "stopped",
+              "depth",
+              "entry_limit",
+              "link_limit",
+              "overflow",
+              "incomplete_pool"
+            ]
+          },
           "observedAtMillis": {
             "type": [
               "integer",

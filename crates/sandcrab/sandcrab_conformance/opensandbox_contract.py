@@ -360,8 +360,51 @@ class Contract:
             "test ! -e /workspace/safe && test \"$(cat /workspace/keep/guard)\" = original")
         assert result['state'] == 'succeeded'
         self.probe.forget(run)
-        self.delete(identity)
         self.probe.done('sdk-filesystem-preflight-batches-metadata-bounds-and-link-safe-recursive-removal')
+        self.accounting_recovery(identity)
+        self.delete(identity)
+
+    def accounting_recovery(self, identity):
+        # Force an incomplete observation in this disposable ordinary workspace.
+        # The depth bound makes the failure independent of sampler timing.
+        endpoint = '/v1/sessions/' + identity
+        root = self.probe.session_workspace({'id': identity})
+        nested = root.joinpath(*(['depth'] * 65))
+
+        def observation(state):
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                status, view = http(self.probe.socket, 'GET', endpoint)
+                assert status == 200, view
+                sample = view['storageUsage']
+                if sample['state'] == state:
+                    return sample
+                time.sleep(.05)
+            raise AssertionError((state, sample))
+
+        nested.mkdir(parents=True)
+        failure = observation('unavailable')
+        assert failure['failureClass'] == 'depth' and failure['allocatedBytes'] is None, failure
+        status, spec = http(self.probe.socket, 'GET', '/v1/openapi?capability=sessions')
+        assert status == 200, status
+        properties = spec['components']['schemas']['StorageUsage']['properties']
+        assert failure.keys() <= properties.keys() and failure['failureClass'] in properties['failureClass']['enum']
+        denied = {'id': str(uuid.uuid4()), 'serverId': self.probe.info['serverId'],
+                  'command': 'touch must-not-run'}
+        status, result = http(self.probe.socket, 'POST', endpoint + '/commands', denied)
+        assert status == 409 and result['error']['code'] == 'STORAGE_USAGE_UNAVAILABLE', result
+        while nested != root:
+            nested.rmdir()
+            nested = nested.parent
+        recovered = observation('complete')
+        assert recovered['observedAtMillis'] > failure['observedAtMillis'], recovered
+        assert 'failureClass' not in recovered, recovered
+        run, result = self.probe.session_exec({'id': identity},
+            'test ! -e must-not-run && test "$(cat keep/guard)" = original && printf recovered')
+        assert result['state'] == 'succeeded' and result['result']['stdout'] == 'recovered', result
+        self.probe.forget(run)
+        self.probe.receipt['accountingRecovery'] = {'failure': failure, 'recovered': recovered}
+        self.probe.done('sdk-incomplete-storage-observation-refuses-commands-and-next-valid-sample-recovers')
 
     def download(self, identity, headers, query, extra=None):
         connection = HTTPConnection(self.probe.endpoint, timeout=15)

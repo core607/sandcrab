@@ -137,6 +137,14 @@ refuses growth, with `STORAGE_USAGE_UNAVAILABLE`. Reads and deletion remain avai
 after a complete below-limit observation, processes and admission resume. Command
 timeouts and session expiry keep running while frozen.
 
+An unavailable observation includes a path-free `failureClass` alongside
+`observedAtMillis`. The classes are `entry_disappeared`, `io`, `deadline`,
+`stopped`, `depth`, `entry_limit`, `link_limit`, `overflow` and `incomplete_pool`.
+When an enumerated entry disappears before open, the sampler discards the
+partial count and restarts once from the root within the original deadline and
+entry budget. Another disappearance leaves the observation unavailable.
+Recovery requires a complete observation. No command is resubmitted.
+
 Each scan limits depth to 64, directory entries to 1,000,001, retained hard-link
 identities to 16,384 and time between syscalls to five seconds. Incomplete scans
 never report zero or successful usage. Kernel I/O can exceed that deadline;

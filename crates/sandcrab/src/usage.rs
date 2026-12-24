@@ -25,7 +25,7 @@ pub struct Usage {
 pub enum Observation {
     Complete(Usage),
     Exceeded(Usage),
-    Unavailable,
+    Unavailable(Failure),
 }
 
 #[derive(Clone)]
@@ -46,20 +46,24 @@ fn allow_growth(sample: &Option<Sample>) -> Result<(), &'static str> {
     match sample.as_ref().map(|s| &s.observation) {
         Some(Observation::Complete(_)) => Ok(()),
         Some(Observation::Exceeded(_)) => Err("STORAGE_LIMIT"),
-        Some(Observation::Unavailable) | None => Err("STORAGE_USAGE_UNAVAILABLE"),
+        Some(Observation::Unavailable(_)) | None => Err("STORAGE_USAGE_UNAVAILABLE"),
     }
 }
 
 fn value(limit: Usage, sample: &Option<Sample>) -> Value {
-    let (state, usage) = match sample.as_ref().map(|s| &s.observation) {
-        Some(Observation::Complete(usage)) => ("complete", Some(usage)),
-        Some(Observation::Exceeded(usage)) => ("exceeded", Some(usage)),
-        Some(Observation::Unavailable) => ("unavailable", None),
-        None => ("pending", None),
+    let (state, usage, failure) = match sample.as_ref().map(|s| &s.observation) {
+        Some(Observation::Complete(usage)) => ("complete", Some(usage), None),
+        Some(Observation::Exceeded(usage)) => ("exceeded", Some(usage), None),
+        Some(Observation::Unavailable(reason)) => ("unavailable", None, Some(reason)),
+        None => ("pending", None, None),
     };
-    json!({"mode":"periodic","state":state,"observedAtMillis":sample.as_ref().map(|s|s.at_millis),
+    let mut value = json!({"mode":"periodic","state":state,"observedAtMillis":sample.as_ref().map(|s|s.at_millis),
         "allocatedBytes":usage.map(|u|u.bytes),"inodes":usage.map(|u|u.inodes),
-        "byteLimit":limit.bytes,"inodeLimit":(limit.inodes != u64::MAX).then_some(limit.inodes)})
+        "byteLimit":limit.bytes,"inodeLimit":(limit.inodes != u64::MAX).then_some(limit.inodes)});
+    if let Some(reason) = failure {
+        value["failureClass"] = json!(reason);
+    }
+    value
 }
 
 /// A derived observation, never durable volume authority. Scanning does not hold
@@ -163,7 +167,7 @@ impl Pool {
         let observation = match observed {
             Some(usage) if usage.bytes > self.limit.bytes => Observation::Exceeded(usage),
             Some(usage) => Observation::Complete(usage),
-            None => Observation::Unavailable,
+            None => Observation::Unavailable(Failure::IncompletePool),
         };
         *self.sample.lock().unwrap() = Some(Sample {
             observation,
@@ -188,34 +192,52 @@ struct Scan<'a> {
     deadline: Instant,
     stopped: &'a AtomicBool,
 }
-enum Stop {
-    Unavailable,
+// Stable public failure categories. Do not expose paths or raw host errors.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Failure {
+    EntryDisappeared,
+    Io,
+    Deadline,
+    Stopped,
+    Depth,
+    EntryLimit,
+    LinkLimit,
+    Overflow,
+    IncompletePool,
 }
-impl From<io::Error> for Stop {
+impl From<io::Error> for Failure {
     fn from(_: io::Error) -> Self {
-        Self::Unavailable
+        Self::Io
     }
 }
-impl From<rustix::io::Errno> for Stop {
+impl From<rustix::io::Errno> for Failure {
     fn from(_: rustix::io::Errno) -> Self {
-        Self::Unavailable
+        Self::Io
     }
 }
 
 impl Scan<'_> {
-    fn tick(&mut self, depth: usize) -> Result<(), Stop> {
-        if depth > 64
-            || self.visited >= 1_000_001
-            || Instant::now() >= self.deadline
-            || self.stopped.load(Ordering::SeqCst)
-        {
-            return Err(Stop::Unavailable);
+    fn check_time(&self) -> Result<(), Failure> {
+        if self.stopped.load(Ordering::SeqCst) {
+            return Err(Failure::Stopped);
+        }
+        if Instant::now() >= self.deadline {
+            return Err(Failure::Deadline);
+        }
+        Ok(())
+    }
+
+    fn tick(&mut self) -> Result<(), Failure> {
+        self.check_time()?;
+        if self.visited >= 1_000_001 {
+            return Err(Failure::EntryLimit);
         }
         self.visited += 1;
         Ok(())
     }
 
-    fn count(&mut self, metadata: &Metadata) -> Result<(), Stop> {
+    fn count(&mut self, metadata: &Metadata) -> Result<(), Failure> {
         // Ordinary files need no retained identity. Hardlinks count once per tree,
         // but every directory entry still consumes the independent scan-work bound.
         if !metadata.is_dir() && metadata.nlink() > 1 {
@@ -224,22 +246,38 @@ impl Scan<'_> {
                 return Ok(());
             }
             if self.hardlinks.len() >= 16384 {
-                return Err(Stop::Unavailable);
+                return Err(Failure::LinkLimit);
             }
             self.hardlinks.insert(key);
         }
-        self.usage.inodes = self.usage.inodes.checked_add(1).ok_or(Stop::Unavailable)?;
+        self.usage.inodes = self.usage.inodes.checked_add(1).ok_or(Failure::Overflow)?;
         self.usage.bytes = metadata
             .blocks()
             .checked_mul(512)
             .and_then(|bytes| self.usage.bytes.checked_add(bytes))
-            .ok_or(Stop::Unavailable)?;
+            .ok_or(Failure::Overflow)?;
         Ok(())
     }
 
-    fn walk(&mut self, directory: &File, depth: usize) -> Result<(), Stop> {
+    fn open_entry(directory: &File, name: &std::ffi::CStr) -> Result<File, Failure> {
+        Ok(File::from(
+            openat2(
+                directory,
+                name,
+                OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+                Mode::empty(),
+                ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS | ResolveFlags::NO_XDEV,
+            )
+            .map_err(|errno| match errno {
+                rustix::io::Errno::NOENT => Failure::EntryDisappeared,
+                _ => Failure::Io,
+            })?,
+        ))
+    }
+
+    fn walk(&mut self, directory: &File, depth: usize) -> Result<(), Failure> {
         if depth > 64 {
-            return Err(Stop::Unavailable);
+            return Err(Failure::Depth);
         }
         for entry in Dir::read_from(directory)? {
             let entry = entry?;
@@ -247,14 +285,8 @@ impl Scan<'_> {
             if matches!(name.to_bytes(), b"." | b"..") {
                 continue;
             }
-            self.tick(depth)?;
-            let node = File::from(openat2(
-                directory,
-                name,
-                OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-                Mode::empty(),
-                ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS | ResolveFlags::NO_XDEV,
-            )?);
+            self.tick()?;
+            let node = Self::open_entry(directory, name)?;
             let metadata = node.metadata()?;
             self.count(&metadata)?;
             if metadata.is_dir() {
@@ -270,6 +302,29 @@ impl Scan<'_> {
             }
         }
         Ok(())
+    }
+
+    // A directory entry can vanish between readdir and openat2. Discard that
+    // entire prefix and walk from the root once more without resetting the
+    // deadline or entry budget. Never skip an entry and publish a partial sum.
+    fn sample(
+        &mut self,
+        limit: Usage,
+        mut walk: impl FnMut(&mut Self) -> Result<(), Failure>,
+    ) -> Observation {
+        let mut result = walk(self);
+        if result == Err(Failure::EntryDisappeared) {
+            self.usage = Usage::default();
+            self.hardlinks.clear();
+            result = walk(self);
+        }
+        match result.and_then(|()| self.check_time()) {
+            Err(reason) => Observation::Unavailable(reason),
+            Ok(()) if self.usage.bytes > limit.bytes || self.usage.inodes > limit.inodes => {
+                Observation::Exceeded(self.usage)
+            }
+            Ok(()) => Observation::Complete(self.usage),
+        }
     }
 }
 
@@ -290,8 +345,8 @@ fn measure_with_timeout(
         deadline: Instant::now() + timeout,
         stopped,
     };
-    let result = (|| -> Result<(), Stop> {
-        scan.tick(0)?;
+    scan.sample(limit, |scan| {
+        scan.tick()?;
         let root = File::from(openat2(
             CWD,
             path,
@@ -301,18 +356,7 @@ fn measure_with_timeout(
         )?);
         scan.count(&root.metadata()?)?;
         scan.walk(&root, 1)
-    })();
-    match result {
-        Ok(()) if Instant::now() < scan.deadline && !stopped.load(Ordering::SeqCst) => {
-            if scan.usage.bytes > limit.bytes || scan.usage.inodes > limit.inodes {
-                Observation::Exceeded(scan.usage)
-            } else {
-                Observation::Complete(scan.usage)
-            }
-        }
-        Ok(()) => Observation::Unavailable,
-        Err(Stop::Unavailable) => Observation::Unavailable,
-    }
+    })
 }
 
 #[cfg(test)]
@@ -407,15 +451,15 @@ mod tests {
         ));
         assert_eq!(
             measure(&root.0.join("missing"), limit(), &stopped),
-            Observation::Unavailable
+            Observation::Unavailable(Failure::Io)
         );
         assert_eq!(
             measure(&root.0, limit(), &AtomicBool::new(true)),
-            Observation::Unavailable
+            Observation::Unavailable(Failure::Stopped)
         );
         assert_eq!(
             measure_with_timeout(&root.0, limit(), &stopped, Duration::ZERO),
-            Observation::Unavailable
+            Observation::Unavailable(Failure::Deadline)
         );
         let mut directory = root.0.clone();
         for _ in 0..66 {
@@ -424,7 +468,70 @@ mod tests {
         }
         assert_eq!(
             measure(&root.0, limit(), &stopped),
-            Observation::Unavailable
+            Observation::Unavailable(Failure::Depth)
+        );
+    }
+
+    #[test]
+    fn a_vanished_entry_restarts_once_preserving_scan_bounds() {
+        let root = Root::new();
+        fs::write(root.0.join("old"), vec![1; 8192]).unwrap();
+        fs::hard_link(root.0.join("old"), root.0.join("keep")).unwrap();
+        let stopped = AtomicBool::new(false);
+        let mut scan = Scan {
+            usage: Usage::default(),
+            visited: 0,
+            hardlinks: BTreeSet::new(),
+            deadline: Instant::now() + Duration::from_secs(5),
+            stopped: &stopped,
+        };
+        let file = fs::metadata(root.0.join("keep")).unwrap();
+        let parent = File::open(&root.0).unwrap();
+        let stale = root.0.join("deleted");
+        fs::create_dir(&stale).unwrap();
+        fs::write(stale.join("child"), b"data").unwrap();
+        let entry = Dir::read_from(&parent)
+            .unwrap()
+            .map(Result::unwrap)
+            .find(|entry| entry.file_name() == c"deleted")
+            .unwrap();
+        let mut attempts = 0;
+        let sample = scan.sample(limit(), |s| {
+            attempts += 1;
+            s.tick()?;
+            s.count(&file)?;
+            if attempts == 1 {
+                s.count(&fs::metadata(&stale)?)?;
+                fs::remove_dir_all(&stale)?;
+                Scan::open_entry(&parent, entry.file_name())?;
+            }
+            Ok(())
+        });
+        assert_eq!(attempts, 2);
+        assert_eq!(
+            sample,
+            Observation::Complete(Usage {
+                bytes: file.blocks() * 512,
+                inodes: 1
+            })
+        );
+        assert_eq!(scan.visited, 2);
+        let mut attempts = 0;
+        assert_eq!(
+            scan.sample(limit(), |_| {
+                attempts += 1;
+                Err(Failure::EntryDisappeared)
+            }),
+            Observation::Unavailable(Failure::EntryDisappeared)
+        );
+        assert_eq!(attempts, 2);
+        scan.visited = 1_000_000;
+        assert_eq!(
+            scan.sample(limit(), |s| {
+                s.tick()?;
+                Err(Failure::EntryDisappeared)
+            }),
+            Observation::Unavailable(Failure::EntryLimit)
         );
     }
 
@@ -453,7 +560,13 @@ mod tests {
         assert_eq!(account.value()["state"], "complete");
         account.refresh(true, &AtomicBool::new(true));
         assert_eq!(account.allow_growth(), Err("STORAGE_USAGE_UNAVAILABLE"));
-        assert!(account.value()["allocatedBytes"].is_null());
+        let failure = account.value();
+        assert!(failure["allocatedBytes"].is_null());
+        assert_eq!(failure["failureClass"], "stopped");
+        assert!(failure["observedAtMillis"].is_number());
+        account.refresh(true, &stopped);
+        assert_eq!(account.allow_growth(), Ok(()));
+        assert!(account.value().get("failureClass").is_none());
     }
 
     #[test]
