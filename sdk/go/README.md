@@ -2,7 +2,7 @@
 
 The module uses the Go 1.27 standard library. Import
 `github.com/core607/sandcrab/sdk/go/sb` for [version 1 command registration](../../crates/sandcrab/docs/sb.md).
-After publication, run `go get github.com/core607/sandcrab/sdk/go@v0.6.0` in your Go module
+After publication, run `go get github.com/core607/sandcrab/sdk/go@v0.7.0` in your Go module
 for the matching service release. In a source checkout, the
 [standalone example](example/go.mod) uses a local module replacement.
 
