@@ -26,6 +26,10 @@ var (
 )
 
 func node(t *testing.T, name string, epoch *atomic.Int32) manager.Node {
+	return loaded(t, name, epoch, nil)
+}
+
+func loaded(t *testing.T, name string, epoch *atomic.Int32, response *atomic.Value) manager.Node {
 	socket := filepath.Join(t.TempDir(), "s")
 	l, err := net.Listen("unix", socket)
 	if err != nil {
@@ -40,8 +44,12 @@ func node(t *testing.T, name string, epoch *atomic.Int32) manager.Node {
 			<-r.Context().Done()
 			return
 		}
-		fmt.Fprintf(w, `{"apiVersion":1,"serverId":"00000000-0000-4000-8000-%012d",
-			"profiles":{"trusted":{"hostCalls":true,"reduceHostMetadata":%t}},"capabilities":["volumes"]}`, n, n != 0)
+		stats := ""
+		if response != nil {
+			stats = response.Load().(string)
+		}
+		fmt.Fprintf(w, `{"apiVersion":1,%s"serverId":"00000000-0000-4000-8000-%012d",
+			"profiles":{"trusted":{"hostCalls":true,"reduceHostMetadata":%t}},"capabilities":["volumes"]}`, stats, n, n != 0)
 	})}
 	go s.Serve(l)
 	t.Cleanup(func() { s.Close() })
@@ -224,5 +232,56 @@ func TestBoundedHeartbeat(t *testing.T) {
 	}
 	if _, err := m.Heartbeat(t.Context(), a.ID); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal(err)
+	}
+}
+
+func TestCapacityOnlyAffectsPlacement(t *testing.T) {
+	var epoch atomic.Int32
+	epoch.Store(1)
+	var x, y atomic.Value
+	set := func(v *atomic.Value, version string, max, active, queue int) {
+		v.Store(fmt.Sprintf(`"releaseVersion":"%s","limits":{"maxSandboxes":%d},"admission":{"activeSandboxes":%d,"queuedCommands":%d},`, version, max, active, queue))
+	}
+	a, b := loaded(t, "a", &epoch, &x), loaded(t, "b", &epoch, &y)
+	need := req
+	need.Release = "tested"
+	for _, tc := range []struct {
+		name           string
+		ax, bx, aq, bq int
+		version, want  string
+	}{
+		{"idle", 1, 0, 0, 0, "tested", "b"},
+		{"same fraction", 1, 2, 0, 0, "tested", "a"},
+		{"shorter queue", 1, 2, 1, 0, "tested", "b"},
+		{"less utilization", 1, 1, 0, 0, "tested", "b"},
+		{"skip full", 2, 3, 0, 0, "tested", "b"},
+		{"version mismatch", 1, 0, 0, 0, "other", "a"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := open(t, store(t), a, b)
+			set(&x, "tested", 2, tc.ax, tc.aq)
+			set(&y, tc.version, 4, tc.bx, tc.bq)
+			r, err := m.Resolve(t.Context(), key, need)
+			if err != nil || r.NodeID != tc.want {
+				t.Fatal(r, err)
+			}
+			set(&x, "tested", 2, 2, 0)
+			set(&y, "tested", 4, 4, 0)
+			pinned, err := m.Lookup(t.Context(), key, need)
+			if err != nil || pinned.NodeID != tc.want {
+				t.Fatal("moved a pinned workspace", pinned, err)
+			}
+			other := manager.Key{Tenant: "other", Workspace: "new"}
+			if _, err := m.Resolve(t.Context(), other, need); !errors.Is(err, manager.ErrNoCapacity) {
+				t.Fatal(err)
+			}
+			if _, err := m.Lookup(t.Context(), other, need); !errors.Is(err, manager.ErrUnbound) {
+				t.Fatal("unexpected binding", err)
+			}
+			set(&x, "tested", 2, 0, 0)
+			if r, err := m.Resolve(t.Context(), other, need); err != nil || r.NodeID != "a" || !r.Created {
+				t.Fatal(r, err)
+			}
+		})
 	}
 }
