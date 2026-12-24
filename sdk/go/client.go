@@ -158,10 +158,12 @@ type Info struct {
 		ActiveSandboxes uint32 `json:"activeSandboxes"`
 		QueuedCommands  uint32 `json:"queuedCommands"`
 	} `json:"admission"`
-	Profiles map[string]struct {
-		HostCalls          bool `json:"hostCalls"`
-		ReduceHostMetadata bool `json:"reduceHostMetadata"`
-	} `json:"profiles"`
+	Profiles map[string]profileFeatures `json:"profiles"`
+}
+
+type profileFeatures = struct {
+	HostCalls          bool `json:"hostCalls"`
+	ReduceHostMetadata bool `json:"reduceHostMetadata"`
 }
 
 func (c *Client) Info(ctx context.Context) (Info, error) {

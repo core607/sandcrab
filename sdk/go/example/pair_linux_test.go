@@ -278,7 +278,10 @@ func TestNativePair(t *testing.T) {
 	if _, err = m.Resolve(ctx, k1, manager.Requirements{Isolation: "vm"}); err == nil {
 		t.Fatal("VM fell back")
 	}
-	need := manager.Requirements{Isolation: "native", HostCalls: true, Capabilities: []string{"calls", "events", "workspaces"}}
+	fixture, err := m.Heartbeat(ctx, "a")
+	pairCheck(t, err)
+	need := manager.Requirements{Isolation: "native", Offline: true, Release: fixture.ReleaseVersion,
+		HostCalls: true, Capabilities: []string{"calls", "events", "workspaces"}}
 	bind := func(k manager.Key) pairNode {
 		r, err := m.Resolve(ctx, k, need)
 		pairCheck(t, err)

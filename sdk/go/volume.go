@@ -30,17 +30,19 @@ type OfflineProfile struct {
 	HostCalls, ReduceHostMetadata, RequireVolumes bool
 }
 
-func (c *Client) offline(ctx context.Context, want OfflineProfile) (string, profileInfo, error) {
-	var info struct {
-		Info
-		Files struct {
-			Available bool `json:"available"`
-		} `json:"files"`
-		Profiles map[string]profileInfo `json:"profiles"`
-	}
+type offlineInfo struct {
+	Info
+	Files struct {
+		Available bool `json:"available"`
+	} `json:"files"`
+	Profiles map[string]profileInfo `json:"profiles"`
+}
+
+func (c *Client) readOffline(ctx context.Context, want OfflineProfile) (offlineInfo, profileInfo, error) {
+	var info offlineInfo
 	readErr := c.do(ctx, "info", nil, &info)
 	if err := info.verify(readErr); err != nil {
-		return "", profileInfo{}, err
+		return offlineInfo{}, profileInfo{}, err
 	}
 	p, ok := info.Profiles[want.Name]
 	if !ok || want.Name == "" || want.Release == "" || info.ReleaseVersion != want.Release ||
@@ -50,9 +52,28 @@ func (c *Client) offline(ctx context.Context, want OfflineProfile) (string, prof
 		!info.Files.Available || !slices.Contains(info.Capabilities, "sessions") || !slices.Contains(info.Capabilities, "files") ||
 		want.HostCalls && !slices.Contains(info.Capabilities, "calls") ||
 		want.RequireVolumes && !slices.Contains(info.Capabilities, "volumes") {
-		return "", profileInfo{}, errors.New("offline profile or service requirements not met")
+		return offlineInfo{}, profileInfo{}, errors.New("offline profile or service requirements not met")
 	}
-	return info.ServerID, p, nil
+	return info, p, nil
+}
+
+func (c *Client) offline(ctx context.Context, want OfflineProfile) (string, profileInfo, error) {
+	info, p, err := c.readOffline(ctx, want)
+	return info.ServerID, p, err
+}
+
+// OfflineInfo samples admission and verifies the exact offline profile in
+// one request. Placement never reserves capacity or replaces live admission.
+func (c *Client) OfflineInfo(ctx context.Context, want OfflineProfile) (Info, error) {
+	info, _, err := c.bounded().readOffline(ctx, want)
+	if err != nil {
+		return Info{}, err
+	}
+	info.Info.Profiles = make(map[string]profileFeatures, len(info.Profiles))
+	for name, p := range info.Profiles {
+		info.Info.Profiles[name] = profileFeatures{p.HostCalls != nil && *p.HostCalls, p.ReduceHostMetadata}
+	}
+	return info.Info, nil
 }
 
 func (c *Client) bounded() *Client { return &Client{transport: c.transport, controlBytes: 256 << 10} }

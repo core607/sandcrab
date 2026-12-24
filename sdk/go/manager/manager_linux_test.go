@@ -285,3 +285,74 @@ func TestCapacityOnlyAffectsPlacement(t *testing.T) {
 		})
 	}
 }
+
+func TestOfflinePlacementChecksBeforeRanking(t *testing.T) {
+	const ready = `{"apiVersion":1,"serverId":"00000000-0000-4000-8000-000000000001","releaseVersion":"tested",
+        "capabilities":["sessions","files","calls","volumes"],"limits":{"maxSandboxes":4},
+        "admission":{"activeSandboxes":0},"files":{"available":true},
+        "profiles":{"trusted":{"hostCalls":false,"reduceHostMetadata":true,"network":"none",
+        "sessionTtlMillis":1000,"timeoutMillis":500,"outputLimitBytes":1024,"transferBytes":32}}}`
+	type responder struct {
+		body atomic.Value
+		hits atomic.Int32
+	}
+	serve := func(name string, response *responder) manager.Node {
+		socket := filepath.Join(t.TempDir(), "s")
+		l, err := net.Listen("unix", socket)
+		if err != nil {
+			t.Fatal(err)
+		}
+		server := http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != "GET" || r.URL.Path != "/v1/info" {
+				t.Error(r.Method, r.URL)
+			}
+			response.hits.Add(1)
+			fmt.Fprint(w, response.body.Load().(string))
+		})}
+		go server.Serve(l)
+		t.Cleanup(func() { server.Close() })
+		return manager.Node{ID: name, Socket: socket, Profile: "trusted"}
+	}
+	ctx := t.Context()
+	var x, y responder
+	a, b := serve("a", &x), serve("b", &y)
+	need := req
+	need.Release, need.Offline, need.HostCalls = "tested", true, false
+	busy := strings.Replace(ready, `"activeSandboxes":0`, `"activeSandboxes":1`, 1)
+	for _, tc := range []struct{ name, old, new string }{
+		{"files", `"available":true`, `"available":false`},
+		{"host calls", `"hostCalls":false`, `"hostCalls":true`},
+		{"network", `"none"`, `{"allow":["example.org"]}`},
+		{"bounds", `"transferBytes":32`, `"transferBytes":0`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := open(t, store(t), a, b)
+			broken := strings.Replace(ready, tc.old, tc.new, 1)
+			x.body.Store(broken)
+			y.body.Store(busy)
+			x.hits.Store(0)
+			y.hits.Store(0)
+			first, err := m.Resolve(ctx, key, need)
+			if err != nil || !first.Created || first.NodeID != "b" || x.hits.Load() != 1 || y.hits.Load() != 1 {
+				t.Fatal("expected one probe per candidate", first, err, x.hits.Load(), y.hits.Load())
+			}
+			y.body.Store(broken)
+			other := manager.Key{Tenant: "next", Workspace: "another"}
+			if _, err := m.Resolve(ctx, other, need); err == nil {
+				t.Fatal("placed on incompatible node")
+			}
+			if _, err := m.Lookup(ctx, other, need); !errors.Is(err, manager.ErrUnbound) {
+				t.Fatal(err)
+			}
+			x.body.Store(ready)
+			if _, err := m.Resolve(ctx, key, need); err == nil {
+				t.Fatal("accepted drift or moved the binding")
+			}
+			y.body.Store(busy)
+			again, err := m.Lookup(ctx, key, need)
+			if err != nil || again.Binding != first.Binding {
+				t.Fatal(again, err)
+			}
+		})
+	}
+}
