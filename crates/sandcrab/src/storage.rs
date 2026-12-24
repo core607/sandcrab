@@ -609,6 +609,12 @@ impl Store {
                 profile.temporary_bytes.min(self.config.max_volume_bytes) / 1024 * 1024,
                 profile.temporary_inodes.min(self.config.max_volume_inodes),
             )
+        } else if profile.hard_workspace_quota && !plan.temporary && plan.clone_from.is_none() {
+            // Default each omitted limit to one this profile can attach.
+            (
+                plan.byte_limit.unwrap_or(profile.temporary_bytes),
+                plan.inode_limit.unwrap_or(profile.temporary_inodes),
+            )
         } else {
             (
                 plan.byte_limit.unwrap_or(self.config.max_volume_bytes),
