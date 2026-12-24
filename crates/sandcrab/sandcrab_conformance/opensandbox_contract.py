@@ -385,6 +385,10 @@ class Contract:
         nested.mkdir(parents=True)
         failure = observation('unavailable')
         assert failure['failureClass'] == 'depth' and failure['allocatedBytes'] is None, failure
+        status, spec = http(self.probe.socket, 'GET', '/v1/openapi?capability=sessions')
+        assert status == 200, status
+        properties = spec['components']['schemas']['StorageUsage']['properties']
+        assert failure.keys() <= properties.keys() and failure['failureClass'] in properties['failureClass']['enum']
         denied = {'id': str(uuid.uuid4()), 'serverId': self.probe.info['serverId'],
                   'command': 'touch must-not-run'}
         status, result = http(self.probe.socket, 'POST', endpoint + '/commands', denied)
