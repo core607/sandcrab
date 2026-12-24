@@ -493,7 +493,11 @@ print('offline')
 
     def session_exec(self, session, command, wait=True, **extra):
         request = {'id': str(uuid.uuid4()), 'serverId': self.info['serverId'], 'command': command, **extra}
-        status, result = http(self.socket, 'POST', '/v1/sessions/' + session['id'] + '/commands', request)
+        endpoint = '/v1/sessions/' + session['id']
+        status, result = http(self.socket, 'POST', endpoint + '/commands', request)
+        if status == 409 and result['error']['code'] == 'STORAGE_USAGE_UNAVAILABLE':
+            _, view = http(self.socket, 'GET', endpoint)
+            raise AssertionError((result, 'after refusal', view.get('storageUsage'), view.get('storagePoolUsage')))
         assert status == 202, result
         return request, self.wait(request) if wait else result
 
