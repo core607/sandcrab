@@ -302,6 +302,7 @@ func TestNativePair(t *testing.T) {
 		}
 	}
 	t.Log("Two empty nodes, distinct epochs and scoped keys, drain respected, VM refused")
+	y.exerciseExecution()
 	ref := sc.Ref{ID: pairID(), ServerID: x.ServerID}
 	_, err = x.SubmitRun(ctx, sc.RunRequest{
 		Ref: ref, Profile: x.Profile, Limits: sc.Limits{KeepResult: true},
@@ -342,4 +343,51 @@ func TestNativePair(t *testing.T) {
 	pairCheck(t, m.Retire(k1, x.Route))
 	pairCheck(t, m.Retire(k2, y.Route))
 	t.Log("Isolated workspace generations and confirmed one host effect across repeated replies")
+}
+
+// A complete offline command through the independent consumer and a real private link.
+func (n pairNode) exerciseExecution() {
+	info, err := n.Info(n.ctx)
+	pairCheck(n.t, err)
+	p := sc.OfflineProfile{Name: n.Profile, Release: info.ReleaseVersion, HostCalls: true}
+	v, err := n.CreateVolume(n.ctx, p, sc.NewID())
+	pairCheck(n.t, err)
+	if v.ByteLimit <= 0 || v.InodeLimit <= 0 {
+		n.t.Fatal("invalid node defaults")
+	}
+	var calls int
+	result, err := n.Execute(n.ctx, sc.Execution{
+		Profile: p, VolumeID: v.ID, Command: "printf ask | sandcrab call - && cat out >done",
+		Inputs:  []sc.InputFile{{Path: "nested/in", Data: []byte("42")}},
+		Capture: []string{"done"}, MaxFileBytes: 16, MaxCaptureBytes: 16,
+		OnCall: func(ctx context.Context, c sc.Call, f sc.SessionFiles) ([]byte, error) {
+			calls++
+			data, err := f.Snapshot(ctx, "nested/in", 16)
+			if err != nil {
+				return nil, err
+			}
+			if string(c.Payload) != "ask" || string(data) != "42" {
+				return nil, errors.New("wrong call or input")
+			}
+			return []byte("reply"), f.Upload(ctx, "out", data, false)
+		},
+	})
+	pairCheck(n.t, err)
+	if calls != 1 || !result.Prepared || result.NotSubmitted || result.Run.State != "succeeded" ||
+		result.Run.Result.Stdout != "reply" || string(result.Files["done"]) != "42" {
+		n.t.Fatal(result)
+	}
+	wrong := v
+	wrong.InodeLimit++
+	if n.DeleteVolume(n.ctx, wrong) == nil {
+		n.t.Fatal("deleted with a conflicting receipt")
+	}
+	again, err := n.Execute(n.ctx, sc.Execution{Profile: p, VolumeID: v.ID, Command: "cat done"})
+	pairCheck(n.t, err)
+	if again.Run.State != "succeeded" || again.Run.Result.Stdout != "42" {
+		n.t.Fatal(again)
+	}
+	pairCheck(n.t, n.DeleteVolume(n.ctx, v))
+	pairCheck(n.t, n.DeleteVolume(n.ctx, v))
+	n.t.Log("Offline execution, file callback, volume recovery and verified retirement passed")
 }
