@@ -38,7 +38,8 @@ type Key struct{ Tenant, Workspace string }
 
 type Requirements struct {
 	Isolation                     string // Must be "native".
-	Release                       string // Optional exact service version.
+	Release                       string // Required for offline placement.
+	Offline                       bool   // Enforce all offline execution checks before ranking.
 	HostCalls, ReduceHostMetadata bool
 	Capabilities                  []string
 }
@@ -96,7 +97,18 @@ func (m *Manager) Heartbeat(ctx context.Context, nodeID string) (sandcrab.Info, 
 }
 
 func (m *Manager) probe(ctx context.Context, n Node, req Requirements) (sandcrab.Info, error) {
-	info, err := m.Heartbeat(ctx, n.ID)
+	var info sandcrab.Info
+	var err error
+	if req.Offline {
+		ctx, cancel := context.WithTimeout(ctx, m.timeout)
+		defer cancel()
+		info, err = m.clients[n.ID].OfflineInfo(ctx, sandcrab.OfflineProfile{
+			Name: n.Profile, Release: req.Release, HostCalls: req.HostCalls,
+			ReduceHostMetadata: req.ReduceHostMetadata, RequireVolumes: slices.Contains(req.Capabilities, "volumes"),
+		})
+	} else {
+		info, err = m.Heartbeat(ctx, n.ID)
+	}
 	if err != nil {
 		return info, err
 	}

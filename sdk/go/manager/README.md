@@ -33,8 +33,14 @@ Keep the original UUID for a volume. Request `HostCalls` or
 `ReduceHostMetadata` when required. Only explicit `native` isolation works.
 
 `Resolve` starts at a key-dependent node and probes in circular order.
-Specify `Release` to require a matching service version. For new bindings,
-the lowest fraction of active sandboxes wins, then the shortest command
+Specify `Release` to require a matching service version. Set `Offline` with
+an exact `Release` to check file readiness, network isolation, profile
+bounds and the exact host call mode in the same request as admission.
+An incompatible node cannot receive new offline bindings. If a bound
+node loses readiness, the key stays pinned and lookups fail until the
+node recovers. Execution still checks the live profile before submission.
+
+For new bindings, the lowest fraction of active sandboxes wins, then the shortest command
 queue, then probe order. An idle candidate with no queue wins immediately.
 Nodes without admission measurements are a fallback. If all eligible
 nodes report full capacity, `ErrNoCapacity` leaves the key unbound by
