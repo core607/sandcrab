@@ -1,5 +1,6 @@
 """Measure both services sequentially in isolated guests of the same Docker engine."""
 import argparse
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, TimeoutError
 from contextlib import contextmanager
 import hashlib
@@ -139,7 +140,9 @@ def measure(backend, args, raw):
             if backend == "sandcrab":
                 inside(guest, "tune")
                 sdk.call("connect", **connection)
-            inside(guest, "idle", backend)
+            settings = inside(guest, "idle", backend)
+            if backend == "sandcrab":
+                report["limits"] = json.loads(settings)
             idle = sample()
             report.update(idleGuestPssBytes=idle["pssBytes"], baseGuestPssBytes=baseline["pssBytes"],
                           idleRuntimePssBytes=idle["pssBytes"]-baseline["pssBytes"],
@@ -171,6 +174,8 @@ def measure(backend, args, raw):
                     latencies.extend(samples)
                     row["commandMs"] = summary(samples)
                     row["errors"] = len(result["errors"])
+                    if row["errors"]:
+                        row["errorCodes"] = dict(Counter(item["code"] or "UNKNOWN" for item in result["failures"]))
                     row["oomKills"] = sample()["oomKills"] - baseline["oomKills"]
                     row["passed"] = (len(samples) == n*ops and not row["errors"] and
                                      not row["oomKills"] and row["commandMs"]["p95"] <= 1000)

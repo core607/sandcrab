@@ -98,6 +98,10 @@ def verify_idle(backend):
         else:
             idle = not subprocess.check_output(["docker", "ps", "-q"]).strip()
         if idle:
+            if backend == "sandcrab":
+                limits = native("/v1/info")["limits"]
+                print(json.dumps({name: limits[name] for name in (
+                    "maxSandboxes", "maxRecords", "maxQueued", "maxEventStreams", "maxConnections")}))
             return
         time.sleep(.1)
     raise RuntimeError("Runtime still has live work before idle sampling")

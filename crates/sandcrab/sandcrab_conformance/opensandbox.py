@@ -13,6 +13,7 @@ import subprocess
 import time
 
 from . import native as native_probe
+from .events import Events
 from .native import call, http
 from . import opensandbox_contract as opensandbox_contract_probe
 from . import opensandbox_contexts as opensandbox_contexts_probe
@@ -137,6 +138,53 @@ os.execv('/usr/bin/umount', ['umount', *sys.argv[1:]])
                 pass
             process.wait(timeout=10)
 
+    def sdk_observer_capacity(self):
+        contract = opensandbox_contract_probe.Contract(self)
+        identity, headers = contract.create()
+        path = '/opensandbox/' + identity + '/command'
+        # One running SDK command holds a stream. Attach native observers to
+        # that same run to fill only the remaining event budget.
+        connection, response, command = contract.stream(identity, headers, 'sleep 30')
+        run = {'id': command, 'serverId': self.info['serverId']}
+        limit = self.info['limits']['maxEventStreams']
+        observers = []
+        try:
+            for _ in range(limit - 1):
+                observers.append(Events(self.socket, run))
+            _, info = http(self.socket, 'GET', '/v1/info')
+            assert info['events']['activeStreams'] == limit
+            assert info['admission']['activeSandboxes'] < info['limits']['maxSandboxes']
+            status, error = contract.request('POST', path, {'command': 'touch /workspace/refused'}, headers)
+            assert (status, error['code']) == (429, 'EVENT_CAPACITY'), (status, error)
+            self.receipt['observerRefusal'] = {
+                'maxEventStreams': limit, 'activeSandboxes': info['admission']['activeSandboxes'],
+                'maxSandboxes': info['limits']['maxSandboxes'], 'status': status, 'code': error['code'],
+            }
+            assert contract.request('DELETE', path + '?id=' + command, headers=headers)[0] == 200
+            contract.terminal(response, 'COMMAND_CANCELLED')
+        finally:
+            response.close()
+            connection.close()
+            for observer in observers:
+                observer.close()
+        contract.cleanup_run(command)
+        until = time.monotonic() + 5
+        while http(self.socket, 'GET', '/v1/info')[1]['events']['activeStreams']:
+            assert time.monotonic() < until, 'Observer capacity did not recover'
+            time.sleep(.025)
+        connection, response, command = contract.stream(
+            identity, headers, 'test ! -e /workspace/refused && printf recovered')
+        try:
+            events = list(iter(lambda: contract.frame(response), None))
+            assert events[-1]['type'] == 'execution_complete'
+            assert ''.join(e['text'] for e in events if e['type'] == 'stdout') == 'recovered'
+        finally:
+            response.close()
+            connection.close()
+        contract.cleanup_run(command)
+        contract.delete(identity)
+        self.done('sdk-command-stream-capacity-refuses-before-execution-and-recovers')
+
     def tests(self):
         self.client_flow([str(self.python), str(self.client), '--endpoint', self.endpoint,
                           '--token-file', str(self.key), '--barrier'], 'python')
@@ -144,5 +192,6 @@ os.execv('/usr/bin/umount', ['umount', *sys.argv[1:]])
             self.client_flow([str(self.java), '-Xms16m', '-Xmx128m', '-XX:ActiveProcessorCount=1',
                               '-cp', str(self.jvm_libs / '*'), 'example.sandcrab.SdkConformance',
                               self.endpoint, str(self.key), 'barrier'], 'kotlin')
+        self.sdk_observer_capacity()
         opensandbox_contract_probe.Contract(self).tests()
         opensandbox_contexts_probe.Contexts(self).tests()
