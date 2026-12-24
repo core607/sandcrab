@@ -355,6 +355,9 @@ func (n pairNode) exerciseExecution() {
 	if v.ByteLimit <= 0 || v.InodeLimit <= 0 {
 		n.t.Fatal("invalid node defaults")
 	}
+	if _, err := n.CreateVolume(n.ctx, p, v.ID); !errors.Is(err, sc.ErrVolumeExists) {
+		n.t.Fatal("volume replay granted ownership", err)
+	}
 	var calls int
 	result, err := n.Execute(n.ctx, sc.Execution{
 		Profile: p, VolumeID: v.ID, Command: "printf ask | sandcrab call - && cat out >done",

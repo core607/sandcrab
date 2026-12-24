@@ -9,6 +9,10 @@ import (
 	"time"
 )
 
+// ErrVolumeExists means this creation granted no new ownership.
+// Never delete the existing volume on the strength of this response.
+var ErrVolumeExists = errors.New("volume ID already exists")
+
 type profileInfo struct {
 	HostCalls          *bool          `json:"hostCalls"`
 	ReduceHostMetadata bool           `json:"reduceHostMetadata"`
@@ -75,10 +79,14 @@ type volumeRecord struct {
 	CloneFrom    string `json:"cloneFrom"`
 }
 
+func (v volumeRecord) matches(want Volume) bool {
+	return v.ID == want.ID && v.Profile == want.Profile && v.WorkspaceKey == "" && v.CloneFrom == "" &&
+		v.ByteLimit > 0 && v.InodeLimit > 0 && (want.ByteLimit == 0 || v.Volume == want)
+}
+
 func (c *Client) waitVolume(ctx context.Context, want Volume, v volumeRecord) (volumeRecord, error) {
 	for {
-		if v.ID != want.ID || v.Profile != want.Profile || v.WorkspaceKey != "" || v.CloneFrom != "" ||
-			v.ByteLimit <= 0 || v.InodeLimit <= 0 || (want.ByteLimit != 0 && v.Volume != want) {
+		if !v.matches(want) {
 			return v, errors.New("unexpected volume identity or limits")
 		}
 		switch v.State {
@@ -115,10 +123,24 @@ func (c *Client) CreateVolume(ctx context.Context, p OfflineProfile, id string) 
 	}
 	var v volumeRecord
 	body := map[string]string{"id": id, "serverId": epoch, "profile": p.Name}
-	if err := c.receive(ctx, "volumes", body, &v, http.StatusAccepted); err != nil {
+	status, err := c.receiveStatus(ctx, "volumes", body, &v, 0)
+	if err != nil {
+		if api, ok := err.(*APIError); ok && api.Status == http.StatusConflict && api.Code == "ID_CONFLICT" {
+			return Volume{}, errors.Join(ErrVolumeExists, err)
+		}
 		return Volume{}, err
 	}
-	v, err = c.waitVolume(ctx, Volume{ID: id, Profile: p.Name}, v)
+	want := Volume{ID: id, Profile: p.Name}
+	if status == http.StatusOK && v.matches(want) {
+		switch v.State {
+		case "creating", "ready", "deleting", "deleted", "failed", "closing":
+			return Volume{}, ErrVolumeExists
+		}
+	}
+	if status != http.StatusAccepted {
+		return Volume{}, &UncertainError{"volumes", errors.New("unexpected volume creation response")}
+	}
+	v, err = c.waitVolume(ctx, want, v)
 	if err != nil {
 		return Volume{}, &UncertainError{"volumes", err}
 	}

@@ -116,9 +116,16 @@ func (c *Client) do(ctx context.Context, path string, body, out any) error {
 }
 
 func (c *Client) receive(ctx context.Context, path string, body, out any, expected int) error {
+	_, err := c.receiveStatus(ctx, path, body, out, expected)
+	return err
+}
+
+func (c *Client) receiveStatus(ctx context.Context, path string, body, out any, expected int) (int, error) {
 	res, err := c.request(ctx, path, body)
+	status := 0
 	if err == nil {
 		defer res.Body.Close()
+		status = res.StatusCode
 		limit := int64(64 << 20)
 		if c.controlBytes > 0 {
 			limit = min(c.controlBytes, limit)
@@ -133,10 +140,10 @@ func (c *Client) receive(ctx context.Context, path string, body, out any, expect
 	}
 	if err != nil && body != nil {
 		if _, ok := err.(*APIError); !ok {
-			return &UncertainError{path, err}
+			return status, &UncertainError{path, err}
 		}
 	}
-	return err
+	return status, err
 }
 
 type Info struct {
