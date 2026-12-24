@@ -47,6 +47,7 @@ type Execution struct {
 // that the command was never admitted, not that prior file writes were undone.
 type ExecutionResult struct {
 	Prepared, NotSubmitted bool
+	SessionRef, CommandRef Ref // Inspection only when teardown is unconfirmed.
 	Run                    Run
 	Files                  map[string][]byte
 }
@@ -111,6 +112,7 @@ func (c *Client) Execute(ctx context.Context, e Execution) (out ExecutionResult,
 			teardown = c.teardown(cleanup, session, cmd, e.VolumeID)
 		}
 		if teardown != nil {
+			out.SessionRef, out.CommandRef = session, cmd
 			err = errors.Join(err, fmt.Errorf("unconfirmed workspace teardown: %w", teardown))
 		}
 		if err == nil {
@@ -195,8 +197,9 @@ func (f SessionFiles) dispatch(ctx context.Context, ref Ref, fn func(context.Con
 	d, err := NewDispatcher(f.client, ref, func(ctx context.Context, call Call) ([]byte, error) {
 		scoped, cancel := context.WithCancel(ctx)
 		defer cancel()
-		f.scope = scoped
-		return fn(scoped, call, f)
+		files := f
+		files.scope = scoped
+		return fn(scoped, call, files)
 	})
 	if err != nil {
 		return err

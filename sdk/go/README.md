@@ -110,7 +110,9 @@ attempts teardown independently of caller cancellation for up to
 transfers may remain. A terminal refusal with `Executed` explicitly false
 also proves the command did not run. Timeouts, missing error codes and
 unrecognized status and code pairs leave admission uncertain after submission.
-An unknown outcome never permits automatic replay.
+An unknown outcome never permits automatic replay. Cancellation cannot undo
+accepted writes. If teardown fails, inspect the returned `SessionRef` and
+`CommandRef` on the original node. Verify ownership before any cleanup.
 
 ## Seed a selected node
 

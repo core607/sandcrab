@@ -14,7 +14,7 @@ import (
 )
 
 func TestExecutionOutcome(t *testing.T) {
-	for _, mode := range []string{"ok", "capacity", "wrong-volume", "short-receipt", "refused", "queue-full", "timeout", "unknown", "missing-code", "conflict", "wrong-session", "queue-timeout", "lost", "cancel", "digest", "size", "epoch", "cleanup"} {
+	for _, mode := range []string{"ok", "capacity", "wrong-volume", "short-receipt", "refused", "queue-full", "timeout", "unknown", "missing-code", "conflict", "wrong-session", "queue-timeout", "lost", "cancel", "digest", "size", "epoch", "cleanup", "stopped"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 			defer cancel()
@@ -146,6 +146,11 @@ func TestExecutionOutcome(t *testing.T) {
 					if r.URL.Path == run+"/forget" {
 						forgot = true
 					}
+					if mode == "stopped" {
+						w.WriteHeader(503)
+						fmt.Fprint(w, `{"error":{"code":"STOPPING"}}`)
+						return
+					}
 					fmt.Fprintf(w, `{"forgotten":%t}`, mode != "cleanup")
 				default:
 					if mode == "capacity" && r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/v1/sessions/") {
@@ -170,6 +175,9 @@ func TestExecutionOutcome(t *testing.T) {
 			wantForget := !unsubmitted && mode != "wrong-session" && mode != "conflict"
 			if result.Prepared != prepared || result.NotSubmitted != unsubmitted || calls > 1 || closed != wantClose || forgot != wantForget {
 				t.Fatal(result, err, closed, forgot, calls)
+			}
+			if mode == "stopped" && (result.SessionRef != (Ref{sid, server}) || result.CommandRef != (Ref{rid, server})) {
+				t.Fatal("missing inspection references", result)
 			}
 			if mode == "cancel" && !errors.Is(err, context.Canceled) {
 				t.Fatal(err)
