@@ -22,9 +22,11 @@ import (
 const maxBinding = 16 << 10
 
 var (
-	epochID    = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
-	ErrUnbound = errors.New("no node binding")
-	ErrRetired = errors.New("retired node binding")
+	epochID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	// ErrNoCapacity means no eligible node reported a free sandbox.
+	ErrNoCapacity = errors.New("no eligible node with free sandbox capacity")
+	ErrUnbound    = errors.New("no node binding")
+	ErrRetired    = errors.New("retired node binding")
 )
 
 type Node struct {
@@ -36,6 +38,7 @@ type Key struct{ Tenant, Workspace string }
 
 type Requirements struct {
 	Isolation                     string // Must be "native".
+	Release                       string // Optional exact service version.
 	HostCalls, ReduceHostMetadata bool
 	Capabilities                  []string
 }
@@ -92,21 +95,24 @@ func (m *Manager) Heartbeat(ctx context.Context, nodeID string) (sandcrab.Info, 
 	return c.Info(ctx)
 }
 
-func (m *Manager) probe(ctx context.Context, n Node, req Requirements) (string, error) {
+func (m *Manager) probe(ctx context.Context, n Node, req Requirements) (sandcrab.Info, error) {
 	info, err := m.Heartbeat(ctx, n.ID)
 	if err != nil {
-		return "", err
+		return info, err
+	}
+	if req.Release != "" && info.ReleaseVersion != req.Release {
+		return info, errors.New("unexpected node release")
 	}
 	p, ok := info.Profiles[n.Profile]
 	if !ok || req.HostCalls && !p.HostCalls || req.ReduceHostMetadata && !p.ReduceHostMetadata {
-		return "", errors.New("required profile or profile features unavailable")
+		return info, errors.New("required profile or profile features unavailable")
 	}
 	for _, c := range req.Capabilities {
 		if !slices.Contains(info.Capabilities, c) {
-			return "", fmt.Errorf("missing capability %q", c)
+			return info, fmt.Errorf("missing capability %q", c)
 		}
 	}
-	return info.ServerID, nil
+	return info, nil
 }
 
 // Resolve binds an unused key or checks its existing node. A failed call can leave a binding.
@@ -149,7 +155,8 @@ func (m *Manager) route(ctx context.Context, key Key, req Requirements, create b
 		if i < 0 {
 			return Route{}, errors.New("bound node removed or reconfigured")
 		}
-		epoch, err = m.probe(ctx, m.nodes[i], req)
+		info, err := m.probe(ctx, m.nodes[i], req)
+		epoch = info.ServerID
 		if err != nil {
 			return Route{}, err
 		}
@@ -168,12 +175,15 @@ func (m *Manager) place(ctx context.Context, id string, req Requirements) (Bindi
 	hash, _ := strconv.ParseUint(id[:8], 16, 32)
 	start := int(hash % uint64(len(m.nodes)))
 	last := errors.New("all nodes draining")
+	var best Binding
+	var load, size, queue uint64
+	full := false
 	for i := range m.nodes {
 		n := m.nodes[(start+i)%len(m.nodes)]
 		if n.Drain {
 			continue
 		}
-		epoch, err := m.probe(ctx, n, req)
+		info, err := m.probe(ctx, n, req)
 		if ctx.Err() != nil {
 			return Binding{}, ctx.Err()
 		}
@@ -181,8 +191,33 @@ func (m *Manager) place(ctx context.Context, id string, req Requirements) (Bindi
 			last = err
 			continue
 		}
-		b := Binding{id, n.ID, n.Socket, n.Profile, epoch}
-		return b, m.publish(b)
+		candidate := Binding{id, n.ID, n.Socket, n.Profile, info.ServerID}
+		maximum := uint64(info.Limits.MaxSandboxes)
+		if info.Admission == nil || maximum == 0 {
+			// Prefer measured spare capacity to an unmeasured node.
+			if best.ID == "" {
+				best = candidate
+			}
+			continue
+		}
+		active, waiting := uint64(info.Admission.ActiveSandboxes), uint64(info.Admission.QueuedCommands)
+		if active >= maximum {
+			full = true
+			continue
+		}
+		// Minimize utilization, then queue depth. Hash order breaks exact ties.
+		if size == 0 || active*size < load*maximum || active*size == load*maximum && waiting < queue {
+			best, load, size, queue = candidate, active, maximum, waiting
+			if active == 0 && waiting == 0 {
+				break
+			}
+		}
+	}
+	if best.ID != "" {
+		return best, m.publish(best)
+	}
+	if full {
+		return Binding{}, ErrNoCapacity
 	}
 	return Binding{}, fmt.Errorf("no eligible node: %w", last)
 }

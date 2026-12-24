@@ -33,6 +33,14 @@ Keep the original UUID for a volume. Request `HostCalls` or
 `ReduceHostMetadata` when required. Only explicit `native` isolation works.
 
 `Resolve` starts at a key-dependent node and probes in circular order.
+Specify `Release` to require a matching service version. For new bindings,
+the lowest fraction of active sandboxes wins, then the shortest command
+queue, then probe order. An idle candidate with no queue wins immediately.
+Nodes without admission measurements are a fallback. If all eligible
+nodes report full capacity, `ErrNoCapacity` leaves the key unbound by
+this attempt. A heartbeat never reserves a slot. The selected daemon
+can still reject a later command. Keep that binding for reconciliation.
+
 `Heartbeat(ctx, nodeID)` samples live info. Each probe has its own timeout.
 Set a context deadline for the whole search. Replace configuration on all
 callers to drain a node. New bindings skip it. Existing keys, including

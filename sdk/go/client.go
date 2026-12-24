@@ -121,7 +121,14 @@ type Info struct {
 	APIVersion     int      `json:"apiVersion"`
 	ServerID       string   `json:"serverId"`
 	ReleaseVersion string   `json:"releaseVersion"`
-	Profiles       map[string]struct {
+	Limits         struct {
+		MaxSandboxes uint32 `json:"maxSandboxes"`
+	} `json:"limits"`
+	Admission *struct {
+		ActiveSandboxes uint32 `json:"activeSandboxes"`
+		QueuedCommands  uint32 `json:"queuedCommands"`
+	} `json:"admission"`
+	Profiles map[string]struct {
 		HostCalls          bool `json:"hostCalls"`
 		ReduceHostMetadata bool `json:"reduceHostMetadata"`
 	} `json:"profiles"`
