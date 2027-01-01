@@ -33,6 +33,12 @@ Tests pin behavior, not correctness. When required behavior changes, remove or r
 - a security or durability rule owns the complexity;
 - the churn does not reduce the maintained surface, including a dependency swap whose glue relocates the same complexity.
 
+## Retire a replaced path
+
+Assessment is read-only. Report location, consumer evidence, maintenance benefit, risk and a distinguishing check. Include generated manifests, installed clients, retained workspace state, scheduled jobs, cancellation and recovery. A static search cannot rule out indirect use.
+
+During authorized changes remove obsolete implementations in scope along with dead registrations, flags, configuration, examples and stale assertions. Repair or replace a required capability before retiring its broken implementation. Follow the [pre-release policy](../../../AGENTS.md#working-boundaries): coordinate consumer cutover and rebuild metadata rather than adding aliases. Verify the [switch and removal](../acceptance/SKILL.md#compare-the-released-and-proposed-paths).
+
 ## Output
 
 A durable change to behavior, architecture, process, data, or a cross-file contract gets a proposed decision record with the strongest alternative and observable acceptance criteria. A small local action whose desired change is already decided gets a named `TODO` stating reason and action; never park an unresolved design decision in a comment. Report "no strong candidate" when the evidence does not clear the bar rather than padding the result.
