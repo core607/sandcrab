@@ -8,6 +8,15 @@ use std::collections::HashSet;
 pub struct Manifest {
     version: u32,
     pub commands: Vec<Tool>,
+    #[serde(default)]
+    pub groups: Vec<Group>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Group {
+    pub name: String,
+    pub description: String,
 }
 
 #[derive(Deserialize)]
@@ -78,12 +87,19 @@ impl Manifest {
             }
             tool.validate()?;
         }
+        let mut prefixes = HashSet::new();
         for name in &names {
-            if name
-                .match_indices(' ')
-                .any(|(i, _)| names.contains(&name[..i]))
-            {
-                return Err(format!("command and group overlap in {name}").into());
+            for (i, _) in name.match_indices(' ') {
+                let prefix = &name[..i];
+                if names.contains(prefix) {
+                    return Err(format!("command and group overlap in {name}").into());
+                }
+                prefixes.insert(prefix);
+            }
+        }
+        for group in &self.groups {
+            if !prefixes.remove(group.name.as_str()) || group.description.trim().is_empty() {
+                return Err(format!("invalid or duplicate group {:?}", group.name).into());
             }
         }
         Ok(())

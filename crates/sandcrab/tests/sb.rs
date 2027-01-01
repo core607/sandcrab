@@ -185,3 +185,27 @@ fn manifest_fails_closed_before_dispatch() {
         guest.reject(&["b"]);
     }
 }
+
+#[test]
+fn group_descriptions_follow_real_prefixes_only() {
+    let cases: Value = serde_json::from_str(include_str!("sb.json")).unwrap();
+    let guest = Guest::new(json!([]));
+    let mut manifest = cases["manifest"].clone();
+    guest.write(&manifest.to_string());
+    assert!(guest.ok(&["--help"]).contains("media  Manage media"));
+    assert!(guest.ok(&["media", "-h"]).contains("games  Browse games"));
+    assert!(guest.ok(&["media", "games"]).contains("list"));
+    assert!(
+        guest
+            .ok(&["media", "games", "list", "--help"])
+            .contains("default=10")
+    );
+    for groups in cases["badGroups"].as_array().unwrap() {
+        manifest["groups"] = groups.clone();
+        guest.write(&manifest.to_string());
+        guest.reject(&["--help"]);
+    }
+    manifest["groups"] = json!([{"name":"media","description":"x","host":true}]);
+    guest.write(&manifest.to_string());
+    guest.reject(&["--help"]);
+}

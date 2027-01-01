@@ -155,3 +155,36 @@ Run the SDK checks from the repository root.
 npm --prefix sdk/typescript test
 npm --prefix sdk/typescript run pack:check
 ```
+
+## Register sb commands
+
+Use the package from this checkout; 0.7.0 lacks this module.
+Bind [v1 commands](../../crates/sandcrab/docs/sb.md) to handlers returning
+`Uint8Array` or a promise of it. The guest needs Node.js and this package.
+
+```ts
+import { Registry, guest } from "sandcrab/sb";
+
+const tools = new Registry([
+  guest({ name: "games list", args: [{ name: "limit", kind: "int", default: 10 }] },
+    "/tools", ({ limit }) => Buffer.from(String(limit))),
+], [{ name: "games", description: "Browse games" }]);
+const manifest = tools.manifest();
+if ((await tools.serve(["games list"], Buffer.from("{}"))).toString() !== "10") throw Error();
+```
+
+Write the manifest bytes to `.sb/commands.json` in the workspace. Omit groups
+for launchers through 0.7.0. In the executable guest script at `/tools`,
+pass `process.argv.slice(2)` and bounded stdin bytes to `await tools.serve(argv, raw)`.
+Write the result to stdout. Only register guest-safe code there. The registry
+rejects integers outside JavaScript's safe integer range rather than rounding.
+
+In the caller, include `host(command, handler)` from the same module for
+authorized operations. Pass raw host-call bytes to `await tools.dispatch(request, read)`
+after binding and authorizing the run. For file arguments, `read(path)` must
+authorize and bound the read inside that workspace and return a `Uint8Array`
+or a promise of it. Only host handlers receive verified `bytes` alongside
+`path` and `sha256`. Use those bytes rather than reopening the file.
+Requests and host replies are limited to 64 KiB; captured files total at
+most 64 MiB. A handler or reply failure can follow a committed effect.
+Deduplicate and reconcile in the application.

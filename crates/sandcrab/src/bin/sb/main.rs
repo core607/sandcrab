@@ -70,6 +70,13 @@ fn run() -> Result<ExitCode> {
                 children.insert(word, description);
             }
         }
+        for group in &manifest.groups {
+            if let Some(word) = group.name.strip_prefix(&prefix)
+                && !word.contains(' ')
+            {
+                children.insert(word, &group.description);
+            }
+        }
         if tokens.first().is_none_or(|s| help(s)) {
             println!("Usage: sb [--manifest PATH] {prefix}COMMAND [ARGS]");
             for (name, text) in children {

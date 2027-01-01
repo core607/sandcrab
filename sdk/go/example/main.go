@@ -11,7 +11,7 @@ import (
 )
 
 type Games struct {
-	Limit int `json:"limit"`
+	Limit int `json:"limit" default:"10"`
 }
 
 func main() {
@@ -26,10 +26,9 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	tools, err := sb.New(
-		sb.Guest(sb.Command{Name: "games", Description: "Show the games limit", Args: []sb.Arg{
-			{Name: "limit", Kind: "int", Default: 10},
-		}}, exe, func(ctx context.Context, g Games) ([]byte, error) { return json.Marshal(g) }),
+	tools, err := sb.NewWithGroups(
+		[]sb.Group{{Name: "status", Description: "Check readiness"}},
+		sb.Guest(sb.Command{Name: "games", Description: "Show the games limit"}, exe, func(ctx context.Context, g Games) ([]byte, error) { return json.Marshal(g) }),
 		sb.Guest(sb.Command{Name: "status show"}, exe, func(ctx context.Context, _ struct{}) ([]byte, error) { return []byte("ready"), nil }),
 	)
 	if err != nil {

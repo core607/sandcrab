@@ -29,7 +29,17 @@ The launcher passes the entire command name as one argument and the JSON
 argument object on stdin. `Serve` accepts up to 64 KiB, invokes one guest
 handler and writes its bytes to stdout.
 
+Group metadata and inferred arguments require the SDK in this checkout,
+not the 0.7.0 module. Use `sb.NewWithGroups([]sb.Group{{Name: "status", Description: "Check readiness"}}, tools...)`
+to describe a prefix of an active command. Use `sb.New(tools...)` to omit
+group metadata when targeting launchers through 0.7.0.
+
 Declare a struct with one exported, JSON-tagged field per argument.
+When `Command.Args` is nil, the registry infers names, kinds and repetition
+in field order. Add `sb:"required,positional"` (or either flag alone),
+`description:"Result limit"` or `default:"10"` as needed. Defaults are JSON
+literals. Use explicit `Args` instead of tags to supply a separate schema;
+the registry checks it against the handler's field names and types.
 `--max-items` maps to `json:"max_items"`. Use `string`, `int64` or `int`,
 `bool` and `sb.File` for `str`, `int`, `bool` and `file`. Use slices for
 `Multiple`. Missing optional fields take their defaults or Go zero values
