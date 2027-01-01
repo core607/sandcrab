@@ -9,7 +9,7 @@ description: Use when writing, implementing, auditing, consolidating, deleting o
 
 ## Find the owner
 
-Search active notes for the mechanism, alternative and replaced design before writing. Update the existing owner when it holds the same decision. Resolve the related-note audit in the change that adds a note.
+Before writing, search active notes for the current and retired names, affected consumers and rejected alternatives. If tests and current documentation explain the choice, keep local reasoning in the change description. Update the existing owner when it holds the same decision. Resolve the related-note audit in the change that adds a note.
 
 Keep lasting alternatives, ownership, security, durability and reintroduction conditions. Move descriptions of current behavior into the owning README and link them. Machine-specific procedures stay outside the repository.
 
@@ -17,6 +17,7 @@ A note states `Date: YYYY-MM-DD` and contains Problem, Decision or Proposal, Alt
 
 ## Classify and apply
 
+- Record only the delivered portion as implemented. Link pending work separately. For a reversal retain the prior reason, state what it still governs and cross-link the current decisions.
 - Keep an implemented decision that still guides changes, regardless of length.
 - Consolidate a superseded decision into its current owner, preserving every unique rationale, consequence and limitation; repair inbound links before deleting it.
 - Keep partially superseded decisions cross-linked and correct the clauses still authoritative.

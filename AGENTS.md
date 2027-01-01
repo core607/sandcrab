@@ -6,9 +6,14 @@ The [provider decision](notes/implemented/2026-11-02-sandcrab-lightweight-servic
 
 ## Arrival
 
+- Discussion and [review](.agents/skills/review/SKILL.md) are read-only. A filing request stops after verifying the issue. A tracking issue does not replace an owner decision. For an authorized fix, keep the reproducer and correct related defects within scope. Report unrelated findings separately. Isolate any new decision on authority, disclosure or destructive recovery and continue independent work.
+- **Issue mode:** before formal development, verify the assigned issue or search for an existing one. Reuse it or, when authorized and none matches, create and read back an issue. A failed lookup is not an empty result. Capture the problem, outcome, acceptance and limits. A plan is optional.
+- Start [architecture design](.agents/skills/architecture-design/SKILL.md) at the first discussion of contracts, responsibilities, dependencies or technology. Challenge the whole proposal before implementation, even on a direct assignment.
 - Use the [provider review](.agents/skills/product-review/SKILL.md) for behavior, authority and architecture changes. Sandcrab issues, decisions and evidence live in this repository, independently of downstream adoption.
 - Split large assignments before delegation using [pre-push checks](.agents/skills/pre-push-checks/SKILL.md). Each PR has one observable outcome, an owner, an issue or assigned scope and a verification path.
 - Use [acceptance](.agents/skills/acceptance/SKILL.md) for behavior changes and [deployment](.agents/skills/deployment/SKILL.md) for releases. A skipped check provides no evidence.
+- For error paths and runtime risks use [production readiness](.agents/skills/production-readiness/SKILL.md). For replaced code use [simplification](.agents/skills/find-simplifications/SKILL.md). Account for [temporary resources](.agents/skills/task-cleanup/SKILL.md) on completion, failure, interruption or handoff.
+- Apply [publication checks](.agents/skills/pre-push-checks/SKILL.md#check-disclosure) before committing or sharing. Implementation, publication, merge, deployment and recovery are distinct grants.
 
 ## Working boundaries
 
@@ -65,12 +70,15 @@ The [pre-push workflow](.agents/skills/pre-push-checks/SKILL.md) selects evidenc
 | Skill | Purpose |
 |---|---|
 | [acceptance](.agents/skills/acceptance/SKILL.md) | Verify observable behavior with isolated fixtures |
+| [architecture-design](.agents/skills/architecture-design/SKILL.md) | Challenge design, selection and reuse decisions |
 | [deployment](.agents/skills/deployment/SKILL.md) | Release, downstream checks and rollback |
 | [find-simplifications](.agents/skills/find-simplifications/SKILL.md) | Identify removable complexity |
 | [product-review](.agents/skills/product-review/SKILL.md) | Review caller, provider and guest boundaries |
 | [maintain-notes](.agents/skills/maintain-notes/SKILL.md) | Classify and maintain decisions |
+| [production-readiness](.agents/skills/production-readiness/SKILL.md) | Trace failures, operational limits and recovery |
 | [prose-standard](.agents/skills/prose-standard/SKILL.md) | Write and audit repository prose |
 | [review](.agents/skills/review/SKILL.md) | Review correctness, lifecycle, authority and evidence |
 | [pre-push-checks](.agents/skills/pre-push-checks/SKILL.md) | Select verification and deliver a reviewed change |
+| [task-cleanup](.agents/skills/task-cleanup/SKILL.md) | Account for temporary resources |
 
 Explicit task instructions take precedence over skill guidance. Skills do not authorize unrelated work; retain a rule only while its prevented failure is concrete.
