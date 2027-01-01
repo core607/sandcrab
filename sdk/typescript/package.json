@@ -13,6 +13,11 @@
   "main": "./src/index.js",
   "types": "./src/index.d.ts",
   "exports": {
+    "./sb": {
+      "types": "./src/sb.d.ts",
+      "import": "./src/sb.js",
+      "default": "./src/sb.js"
+    },
     ".": {
       "types": "./src/index.d.ts",
       "import": "./src/index.js",

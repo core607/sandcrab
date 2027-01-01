@@ -1,0 +1,43 @@
+{
+  "manifest": {
+    "version": 1,
+    "commands": [
+      {"name":"media games list","args":[
+        {"name":"limit","kind":"int","default":10},
+        {"name":"all","kind":"bool"},
+        {"name":"tags","kind":"str","multiple":true}
+      ],"exec":["/tools","media games list"]},
+      {"name":"media save","args":[
+        {"name":"input","kind":"file","positional":true,"required":true}
+      ],"host":true}
+    ],
+    "groups": [
+      {"name":"media","description":"Manage media"},
+      {"name":"media games","description":"Browse games"}
+    ]
+  },
+  "badGroups": [
+    [{"name":"media","description":"One"},{"name":"media","description":"Two"}],
+    [{"name":"media save","description":"Leaf"}],
+    [{"name":"med","description":"Partial"}],
+    [{"name":"media","description":"  "}]
+  ],
+  "guest": [
+    ["{}", "10 false 0"],
+    ["{\"limit\":-2,\"all\":true,\"tags\":[\"a\",\"b\"]}", "-2 true 2"]
+  ],
+  "badArgs": [
+    "null", "[]", "{\"user\":1}", "{\"tags\":[null]}", "{\"all\":1}",
+    "{\"limit\":true}", "{\"limit\":1.5}", "{\"limit\":1.0}", "{\"limit\":9223372036854775808}",
+    "{\"limit\":1,\"\\u006cimit\":2}"
+  ],
+  "request": "{\"command\":\"media save\",\"args\":{\"input\":{\"path\":\"x\",\"sha256\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}}}",
+  "badCalls": [
+    "{\"command\":\"media save\",\"args\":{\"input\":{\"path\":\"x\",\"sha256\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}},\"unknown\":false}",
+    "{\"command\":\"other\",\"command\":\"media save\",\"args\":{\"input\":{\"path\":\"x\",\"sha256\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}}}",
+    "{\"command\":\"media save\",\"args\":{\"input\":{\"path\":\"x\",\"bytes\":\"abc\",\"sha256\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}}}",
+    "{\"command\":\"media save\",\"args\":{}}",
+    "{\"command\":\"media games list\",\"args\":{}}",
+    "{\"command\":\"media save\",\"args\":{\"input\":{\"path\":\"../x\",\"sha256\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}}}"
+  ]
+}
